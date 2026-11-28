@@ -1,0 +1,658 @@
+/* Server room theme: NOC console HUD.
+   Every rule must be scoped under body[data-theme="serverroom"] so the other themes keep their look.
+
+   The console of Ariadne's network operations centre (an invented data hall company): graphite panels, thin cyan
+   rules, status LEDs, monospaced data (IBM Plex Mono) under condensed capitals (Rajdhani), and the house stripe
+   (indigo → cyan) along the top bar. The roster is the on-call list, COMMS the pager, the drawer a host card
+   (console + syslog), the DEFCON switch a five-segment status meter. Texts are set in hud.ts; colours live here.
+   Colours mirror palette.ts (SR): CSS cannot import it. Lighter tints marked "text tint" keep small text readable.
+
+   Kept Safari 12 friendly: no flex gap (margins instead, and gap: 0 so Chrome previews the same), no inset, no :is(),
+   no double-position colour stops, no conic gradients, clip-path and backdrop-filter with their -webkit- twins. */
+
+body[data-theme="serverroom"] {
+  /* house and console colours (SR in palette.ts) */
+  --sr-ink: #0a0d12;
+  --sr-graphite: #12161d; --sr-graphite-l: #1a1f29; --sr-graphite-ll: #232a36;
+  --sr-indigo: #1f2466; --sr-indigo-d: #151948; --sr-indigo-l: #2e3590;
+  --sr-cyan: #2fd4ff; --sr-cyan-d: #1491b8; --sr-cyan-l: #9beaff;
+  --sr-white: #eef2f6; --sr-steel-l: #bcc4ce; --sr-steel: #8e98a5; --sr-steel-d: #636c78;
+  --sr-green: #3ddc84; --sr-amber: #ffb020; --sr-orange: #ff7a3d; --sr-red: #ff3b4e; --sr-red-t: #ff7a86; /* text tint */
+  --sr-blue: #4d7cff; --sr-blue-t: #8aa6ff; /* text tint */ --sr-violet: #a26bff; --sr-violet-t: #c4a3ff; /* text tint */
+  --sr-panel: rgba(15, 19, 26, 0.95);
+  --sr-row: rgba(47, 212, 255, 0.035);
+  --sr-row-hi: rgba(47, 212, 255, 0.09);
+  --sr-rule: rgba(47, 212, 255, 0.13);
+  --sr-rule2: rgba(47, 212, 255, 0.3);
+  --sr-stripe: linear-gradient(90deg, #151948 0%, #2e3590 30%, #1491b8 70%, #2fd4ff 100%);
+  --sr-head: "Rajdhani", "Segoe UI", system-ui, sans-serif;
+
+  /* the bunker's own variables, so whatever this file does not restyle (editor…) still matches the theme */
+  --bg: #0a0d12;
+  --panel: rgba(15, 19, 26, 0.95);
+  --panel-solid: #12161d;
+  --inset: #0a0d12;
+  --line: rgba(47, 212, 255, 0.13);
+  --line2: rgba(47, 212, 255, 0.3);
+  --text: #bcc4ce;
+  --strong: #eef2f6;
+  --muted: #8e98a5;
+  --dim: #636c78;
+  --accent: #2fd4ff;
+  --amber: #ffb020;
+  --red: #ff7a86;
+  --cyan: #9beaff;
+  --c-on: #0a0d12;
+
+  color: var(--text);
+  background: #0a0d12 radial-gradient(ellipse at 55% 35%, #151b26 0%, #0c1017 55%, #07090d 100%);
+}
+/* the bunker reddens its lines at DEFCON 2 and 1: the status meter and the frame do that job here */
+body[data-theme="serverroom"][data-defcon] { --line: rgba(47, 212, 255, 0.13); --line2: rgba(47, 212, 255, 0.3); }
+
+/* ─── state colours: the bunker's STATE_COLOR arrives in inline styles (--c), so it is mapped by value ─────── */
+body[data-theme="serverroom"] [style*="#9aa69b"] { --c: #8e98a5 !important; --c-on: #0a0d12; --c-text: #bcc4ce; }   /* BREAK ROOM */
+body[data-theme="serverroom"] [style*="#6fc8e8"] { --c: #4d7cff !important; --c-on: #ffffff; --c-text: #8aa6ff; }   /* ARCHIVE */
+body[data-theme="serverroom"] [style*="#8fd9a0"] { --c: #2fd4ff !important; --c-on: #0a0d12; --c-text: #7fe3ff; }   /* COLD AISLE */
+body[data-theme="serverroom"] [style*="#e8a948"] { --c: #3ddc84 !important; --c-on: #0a0d12; --c-text: #6ee8a5; }   /* NOC */
+body[data-theme="serverroom"] [style*="#b89cf0"] { --c: #a26bff !important; --c-on: #ffffff; --c-text: #c4a3ff; }   /* WAR ROOM */
+body[data-theme="serverroom"] [style*="#ff5a5f"] { --c: #ff3b4e !important; --c-on: #ffffff; --c-text: #ff7a86; }   /* HOT AISLE */
+
+body[data-theme="serverroom"] kbd {
+  font: 500 9.5px/1 var(--mono); color: var(--sr-cyan-l);
+  border: 1px solid var(--sr-rule2); border-radius: 3px; padding: 2px 4px 1px; background: rgba(47, 212, 255, 0.06);
+}
+@keyframes sr-blink { 50% { opacity: 0.3; } }
+@keyframes sr-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes sr-cursor { 50% { opacity: 0; } }
+
+/* ─── top bar: the console header ──────────────────────────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .bar {
+  position: relative; gap: 0; min-height: 50px; padding: 0 10px 2px 0;
+  background: linear-gradient(#161b24, #0f131a); border-bottom: 0;
+}
+body[data-theme="serverroom"] .bar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--sr-stripe);
+}
+body[data-theme="serverroom"] .brand {
+  gap: 0; align-self: stretch; padding: 0 18px 0 12px; margin-right: 8px;
+  border-right: 1px solid var(--sr-rule); background: linear-gradient(90deg, rgba(31, 36, 102, 0.55), rgba(31, 36, 102, 0));
+}
+/* the Ariadne labyrinth: cyan walls on indigo, an opening in the outer wall, the thread's end in the middle */
+body[data-theme="serverroom"] .sonar {
+  width: 24px; height: 24px; margin-right: 11px; border: 0; border-radius: 3px; overflow: visible;
+  background: #1f2466;
+  box-shadow: inset 0 0 0 2px #2fd4ff, inset 0 0 0 4px #1f2466, inset 0 0 0 6px #2fd4ff, inset 0 0 0 8px #1f2466,
+    0 0 0 1px rgba(47, 212, 255, 0.25), 0 0 10px rgba(47, 212, 255, 0.25);
+}
+body[data-theme="serverroom"] .sonar::before {
+  content: ""; position: absolute; left: 10px; top: 0; width: 4px; height: 4px; background: #1f2466;   /* the way in */
+}
+body[data-theme="serverroom"] .sonar::after {
+  top: 10px; right: auto; bottom: auto; left: 10px; width: 4px; height: 4px; border-radius: 0;
+  background: #9beaff; box-shadow: 0 0 6px #2fd4ff; animation: sr-pulse 2.4s ease-in-out infinite;
+}
+body[data-theme="serverroom"] .brand b {
+  font: 700 18px/1 var(--sr-head); letter-spacing: 0.26em; color: var(--sr-white);
+}
+body[data-theme="serverroom"] .brand small {
+  display: block; margin-top: 4px; font: 500 9.5px/1 var(--mono); letter-spacing: 0.16em; color: var(--sr-cyan);
+}
+
+/* counts per state: an LED and a number */
+body[data-theme="serverroom"] .counts { gap: 0; }
+body[data-theme="serverroom"] .count {
+  gap: 0; margin-right: 12px; font: 500 10px var(--mono); letter-spacing: 0.08em; color: var(--sr-steel);
+}
+body[data-theme="serverroom"] .count i {
+  width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; transform: none; background: var(--c); box-shadow: 0 0 6px var(--c);
+}
+body[data-theme="serverroom"] .count b { margin-left: 5px; font: 500 15px/1 var(--mono); color: var(--sr-white); }
+
+body[data-theme="serverroom"] .bar-right { gap: 0; }
+body[data-theme="serverroom"] .bar-right > * { margin-left: 6px; }
+body[data-theme="serverroom"] .bar-right > [hidden] { display: none !important; }
+
+/* connection: a link LED */
+body[data-theme="serverroom"] .conn {
+  margin-left: 0; padding: 5px 8px 4px 7px; border: 1px solid var(--sr-rule); border-radius: 3px;
+  font: 500 10px/1 var(--mono); letter-spacing: 0.1em; color: var(--sr-white); background: rgba(0, 0, 0, 0.25); white-space: nowrap;
+}
+body[data-theme="serverroom"] .conn::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 7px 1px 0; border-radius: 50%; vertical-align: middle;
+  background: var(--sr-steel-d);
+}
+body[data-theme="serverroom"] .conn[data-state="live"]::before { background: var(--sr-green); box-shadow: 0 0 6px var(--sr-green); animation: sr-blink 1.6s steps(2) infinite; }
+body[data-theme="serverroom"] .conn[data-state="connecting"], body[data-theme="serverroom"] .conn[data-state="locked"] { color: var(--sr-amber); }
+body[data-theme="serverroom"] .conn[data-state="connecting"]::before, body[data-theme="serverroom"] .conn[data-state="locked"]::before { background: var(--sr-amber); }
+body[data-theme="serverroom"] .conn[data-state="offline"] { color: var(--sr-red-t); border-color: rgba(255, 59, 78, 0.5); animation: none; }
+body[data-theme="serverroom"] .conn[data-state="offline"]::before { background: var(--sr-red); animation: sr-blink 0.8s steps(2) infinite; }
+
+body[data-theme="serverroom"] .clock {
+  min-width: 0; padding: 0 2px; font: 500 16px/1 var(--mono); letter-spacing: 0.02em; color: var(--sr-cyan-l);
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 8px rgba(47, 212, 255, 0.35);
+}
+
+/* ─── status meter (the DEFCON switch) ─────────────────────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .defcon {
+  gap: 0; align-self: stretch; padding: 0 0 0 9px; margin-left: 8px; border-left: 1px solid var(--sr-rule);
+}
+body[data-theme="serverroom"] .dlabel {
+  display: block; gap: 0; width: 104px; margin-right: 6px; line-height: 1; color: var(--sr-steel);
+  font: 500 9px/1 var(--mono); letter-spacing: 0.14em; white-space: nowrap;
+}
+body[data-theme="serverroom"] .dlabel .sr-dl { display: inline; }
+body[data-theme="serverroom"] .dlabel b { display: none; }
+body[data-theme="serverroom"] .dlabel small { margin-left: 5px; font: 500 8px/1 var(--mono); letter-spacing: 0.12em; color: var(--sr-steel-d); }
+body[data-theme="serverroom"] .sr-st-name {
+  display: block; margin-top: 4px; font: 700 13px/1 var(--sr-head); font-style: normal; letter-spacing: 0.08em;
+  color: var(--sr-green); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-theme="serverroom"][data-defcon="4"] .sr-st-name { color: var(--sr-cyan); }
+body[data-theme="serverroom"][data-defcon="3"] .sr-st-name { color: var(--sr-amber); }
+body[data-theme="serverroom"][data-defcon="2"] .sr-st-name { color: var(--sr-orange); }
+body[data-theme="serverroom"][data-defcon="1"] .sr-st-name { color: var(--sr-red-t); animation: sr-blink 0.9s steps(2) infinite; }
+body[data-theme="serverroom"] .dlabel b, body[data-theme="serverroom"][data-defcon="1"] .dlabel b { animation: none; }
+
+/* five segments, nominal (left) → outage (right); lit up to the status now, the status now glows */
+body[data-theme="serverroom"] .levels {
+  display: flex; align-items: center; margin-right: 6px; padding: 3px 3px; border: 1px solid var(--sr-rule); border-radius: 3px;
+  background: rgba(0, 0, 0, 0.3);
+}
+body[data-theme="serverroom"] .levels button {
+  position: relative; width: 17px; height: 22px; margin: 0 1px 0 0; padding: 0; border: 0; border-radius: 2px;
+  background: none; cursor: pointer;
+}
+body[data-theme="serverroom"] .levels button:last-child { margin-right: 0; }
+body[data-theme="serverroom"] .levels button:hover { background: rgba(255, 255, 255, 0.08); }
+body[data-theme="serverroom"] .sr-lv-5 { --lv: #3ddc84; }
+body[data-theme="serverroom"] .sr-lv-4 { --lv: #2fd4ff; }
+body[data-theme="serverroom"] .sr-lv-3 { --lv: #ffb020; }
+body[data-theme="serverroom"] .sr-lv-2 { --lv: #ff7a3d; }
+body[data-theme="serverroom"] .sr-lv-1 { --lv: #ff3b4e; }
+body[data-theme="serverroom"] .sr-seg {
+  display: block; width: 13px; height: 12px; margin: 0 auto 4px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+body[data-theme="serverroom"] .levels .sr-lit .sr-seg { background: var(--lv); box-shadow: none; opacity: 0.55; }
+body[data-theme="serverroom"] .levels .sr-eff .sr-seg { opacity: 1; box-shadow: 0 0 8px var(--lv), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+body[data-theme="serverroom"][data-defcon="1"] .levels .sr-eff .sr-seg { animation: sr-blink 0.9s steps(2) infinite; }
+/* the manual choice: a small cyan tick under the segment */
+body[data-theme="serverroom"] .levels button.on::after {
+  content: ""; position: absolute; left: 3px; right: 3px; bottom: 1px; height: 2px; border-radius: 1px; background: var(--sr-cyan-l);
+}
+
+/* DECLARE OUTAGE / ALL CLEAR and the tool buttons */
+body[data-theme="serverroom"] .alert-btn, body[data-theme="serverroom"] .tbtn {
+  -webkit-clip-path: none; clip-path: none; border-radius: 3px; white-space: nowrap;
+  font: 500 10.5px/1 var(--mono); letter-spacing: 0.08em; padding: 7px 8px 6px;
+}
+body[data-theme="serverroom"] .alert-btn { color: #ffc2c8; background: rgba(255, 59, 78, 0.12); border: 1px solid rgba(255, 59, 78, 0.65); }
+body[data-theme="serverroom"] .alert-btn:hover { filter: none; background: var(--sr-red); color: #fff; }
+body[data-theme="serverroom"] .alert-btn.on { color: #c9f7dd; background: rgba(61, 220, 132, 0.14); border-color: var(--sr-green); }
+body[data-theme="serverroom"] .alert-btn.on:hover { background: var(--sr-green); color: var(--sr-ink); }
+body[data-theme="serverroom"] .tbtn { color: var(--sr-steel-l); background: rgba(255, 255, 255, 0.03); border: 1px solid var(--sr-rule); }
+body[data-theme="serverroom"] .tbtn:hover { filter: none; color: var(--sr-white); border-color: var(--sr-cyan-d); background: rgba(47, 212, 255, 0.08); }
+body[data-theme="serverroom"] .tbtn.on { color: var(--sr-ink); background: var(--sr-cyan); border-color: var(--sr-cyan); }
+
+/* ─── stage ────────────────────────────────────────────────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .stage { grid-template-columns: 292px 1fr; }
+
+/* ─── on-call list (roster) ──────────────────────────────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .roster { background: rgba(13, 16, 22, 0.94); border-right: 1px solid var(--sr-rule); }
+body[data-theme="serverroom"] .roster h2 {
+  position: relative; align-items: center; padding: 10px 12px 9px 14px; margin: 0;
+  font: 700 13px/1 var(--sr-head); letter-spacing: 0.24em; color: var(--sr-white);
+  border-bottom: 1px solid var(--sr-rule); background: linear-gradient(90deg, rgba(31, 36, 102, 0.5), rgba(31, 36, 102, 0));
+}
+/* a prompt mark before the heading */
+body[data-theme="serverroom"] .roster h2::before {
+  content: "▍"; margin-right: 6px; font: 500 12px/1 var(--mono); color: var(--sr-cyan); animation: sr-cursor 1.1s steps(1) infinite;
+}
+body[data-theme="serverroom"] .roster h2 span {
+  min-width: 24px; margin-left: auto; padding: 3px 6px 2px; border: 1px solid var(--sr-rule2); border-radius: 3px; text-align: center;
+  font: 500 12px/1 var(--mono); letter-spacing: 0; color: var(--sr-cyan-l); background: rgba(47, 212, 255, 0.07);
+}
+
+body[data-theme="serverroom"] #roster-list { padding: 6px 8px 10px; }
+body[data-theme="serverroom"] #roster-list li[data-id] {
+  min-height: 44px; margin: 0 0 4px; padding: 6px 9px 6px 24px;
+  background: var(--sr-row); border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 3px;
+  -webkit-clip-path: none; clip-path: none;
+}
+/* the status LED of the host */
+body[data-theme="serverroom"] #roster-list li[data-id]::before {
+  left: 9px; top: 11px; bottom: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 7px var(--c);
+}
+body[data-theme="serverroom"] #roster-list li[data-id]:hover { background: rgba(47, 212, 255, 0.06); border-color: var(--sr-rule); }
+body[data-theme="serverroom"] #roster-list li.sel { background: var(--sr-row-hi); border-color: var(--sr-cyan-d); box-shadow: inset 2px 0 0 var(--sr-cyan); }
+body[data-theme="serverroom"] #roster-list li.err { animation: sr-err 1.4s ease-in-out infinite; }
+body[data-theme="serverroom"] #roster-list li.err::before { animation: sr-blink 0.7s steps(2) infinite; }
+@keyframes sr-err { 50% { background: rgba(255, 59, 78, 0.16); border-color: rgba(255, 59, 78, 0.45); } }
+/* sub-agents: child processes in a tree */
+body[data-theme="serverroom"] #roster-list li.sub { margin-left: 16px; min-height: 0; }
+body[data-theme="serverroom"] #roster-list li.sub .row1 b::before { content: "└─ "; font: 400 11px var(--mono); color: var(--sr-steel-d); }
+
+body[data-theme="serverroom"] .row1 { gap: 0; }
+body[data-theme="serverroom"] .row1 .chip { display: none; }
+body[data-theme="serverroom"] .row1 b {
+  flex-shrink: 0; margin-right: 6px; font: 700 15px/1.05 var(--sr-head); letter-spacing: 0.08em; color: var(--sr-white);
+}
+body[data-theme="serverroom"] #roster-list li.sub .row1 b { font-size: 13.5px; }
+body[data-theme="serverroom"] .row1 .nm { margin-right: 6px; font: 400 10.5px var(--mono); color: var(--sr-steel); }
+body[data-theme="serverroom"] .row1 .tag {
+  flex-shrink: 0; margin-right: 6px; padding: 1px 4px 0; border: 1px solid var(--sr-rule2); border-radius: 2px;
+  font: 500 8.5px/1.3 var(--mono); letter-spacing: 0.08em; color: var(--sr-cyan-l);
+}
+/* state: bracketed, in the state colour */
+body[data-theme="serverroom"] .st {
+  flex-shrink: 0; margin-left: auto; padding: 2px 6px 1px; white-space: nowrap; border: 1px solid var(--c); border-radius: 2px;
+  font: 500 9.5px/1.2 var(--mono); letter-spacing: 0.06em; color: var(--c-text, var(--c)); background: rgba(0, 0, 0, 0.25);
+}
+body[data-theme="serverroom"] .row2 { gap: 0; align-items: baseline; margin-top: 4px; font: 400 10.5px/1.3 var(--mono); color: var(--sr-steel); }
+body[data-theme="serverroom"] .row2 > * { margin-right: 7px; }
+body[data-theme="serverroom"] .row2 > :last-child { margin-right: 0; }
+body[data-theme="serverroom"] .row2 .proj { color: var(--sr-steel-l); }
+body[data-theme="serverroom"] .row2 .ctx {
+  padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 2px; font-size: 9.5px; color: var(--sr-steel);
+}
+body[data-theme="serverroom"] .row2 .ctx::before { content: var(--sr-ctx, "CTX "); color: var(--sr-steel-d); }
+body[data-theme="serverroom"] .row2 .ctx.heavy { color: var(--sr-amber); border-color: rgba(255, 176, 32, 0.55); }
+body[data-theme="serverroom"] .row2 .ctx.very { color: var(--sr-red-t); border-color: rgba(255, 59, 78, 0.7); }
+body[data-theme="serverroom"] .row2 .age { font: 500 11px/1 var(--mono); color: var(--sr-cyan-l); }
+body[data-theme="serverroom"] .row3 { margin-top: 3px; font: 400 10.5px/1.3 var(--mono); color: var(--sr-steel); }
+body[data-theme="serverroom"] .row3 .tool { color: var(--c-text, var(--c)); font-weight: 500; }
+body[data-theme="serverroom"] .row3 .att { color: var(--sr-amber); }
+
+/* shift headers (2+ engineers on one repository) */
+body[data-theme="serverroom"] #roster-list li.squad {
+  align-items: center; gap: 0; margin: 12px 0 4px; padding: 5px 8px 5px 12px; border: 0; border-radius: 0;
+  border-bottom: 1px dashed var(--sr-rule2); background: none;
+  font: 500 9px/1 var(--mono); letter-spacing: 0.14em; color: var(--sr-steel);
+}
+body[data-theme="serverroom"] #roster-list li.squad:first-child { margin-top: 2px; }
+body[data-theme="serverroom"] #roster-list li.squad::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px; border-radius: 1px; background: var(--team); }
+body[data-theme="serverroom"] #roster-list li.squad:hover { background: none; }
+body[data-theme="serverroom"] #roster-list li.squad b {
+  margin-left: 7px; font: 700 14px/1 var(--sr-head); letter-spacing: 0.08em; text-transform: uppercase; color: var(--team);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+body[data-theme="serverroom"] #roster-list li.squad i { flex-shrink: 0; margin-left: auto; padding-left: 8px; font-style: normal; }
+body[data-theme="serverroom"] #roster-list li.clash {
+  margin: 0 0 4px; padding: 6px 10px 5px 12px; border: 1px solid rgba(255, 176, 32, 0.45); border-radius: 3px;
+  background: rgba(255, 176, 32, 0.08); font: 500 9.5px/1.3 var(--mono); letter-spacing: 0.06em; color: var(--sr-amber);
+}
+body[data-theme="serverroom"] #roster-list li.clash::before { background: var(--sr-amber); width: 3px; }
+body[data-theme="serverroom"] #roster-list li.clash:hover { background: rgba(255, 176, 32, 0.12); }
+
+body[data-theme="serverroom"] .empty { padding: 22px 16px; font: 400 11.5px/1.5 var(--mono); color: var(--sr-steel); }
+body[data-theme="serverroom"] .empty b { font: 700 14px var(--sr-head); letter-spacing: 0.2em; color: var(--sr-white); }
+
+/* ─── pager (the COMMS queue: who pages you, who has resolved) ─────────────────────────────────────────── */
+body[data-theme="serverroom"] .comms { margin: 0 0 4px; }
+body[data-theme="serverroom"] .comms h2::before { color: var(--sr-amber); }
+body[data-theme="serverroom"] .comms h2 span { color: var(--sr-steel-l); border-color: var(--sr-rule); background: rgba(255, 255, 255, 0.04); }
+body[data-theme="serverroom"] .comms.hot h2 span { color: var(--sr-ink); border-color: var(--sr-amber); background: var(--sr-amber); }
+body[data-theme="serverroom"] #comms-list { padding: 6px 8px 2px; }
+body[data-theme="serverroom"] #comms-list li {
+  gap: 0; align-items: center; padding: 5px 8px 5px 5px; margin-bottom: 3px; border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 3px;
+  background: var(--sr-row); font: 400 10.5px var(--mono); color: var(--sr-steel);
+}
+body[data-theme="serverroom"] #comms-list li:hover, body[data-theme="serverroom"] #comms-list li.sel { border-color: var(--sr-rule2); background: var(--sr-row-hi); }
+body[data-theme="serverroom"] #comms-list .w-blocked, body[data-theme="serverroom"] #comms-list .w-done { border-left: 1px solid rgba(255, 255, 255, 0.05); }
+body[data-theme="serverroom"] #comms-list .k {
+  flex-shrink: 0; width: 100px; min-width: 0; margin-right: 8px; padding: 3px 5px 2px; border-radius: 2px;
+  font: 500 9px/1.15 var(--mono); letter-spacing: 0.06em; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-theme="serverroom"] #comms-list .w-blocked .k { color: var(--sr-ink); background: var(--sr-amber); animation: none; }
+body[data-theme="serverroom"] #comms-list .w-blocked { border-color: rgba(255, 176, 32, 0.4); }
+body[data-theme="serverroom"] #comms-list .w-done .k { color: var(--sr-green); background: rgba(61, 220, 132, 0.12); box-shadow: inset 0 0 0 1px rgba(61, 220, 132, 0.5); }
+body[data-theme="serverroom"] #comms-list .w-done .k::before { content: "✓ "; }
+body[data-theme="serverroom"] #comms-list b {
+  flex-shrink: 0; margin-right: 7px; font: 700 13px/1 var(--sr-head); letter-spacing: 0.06em; color: var(--sr-white);
+}
+body[data-theme="serverroom"] #comms-list .p { margin-right: 6px; }
+body[data-theme="serverroom"] #comms-list .w { flex-shrink: 0; font: 400 10px/1 var(--mono); color: var(--sr-cyan-l); }
+
+/* ─── the scene ───────────────────────────────────────────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .frame { box-shadow: 0 0 0 1px var(--sr-rule2), 0 0 0 4px #0c1017, 0 0 0 5px var(--sr-rule), 0 16px 44px rgba(0, 0, 0, 0.55); }
+body[data-theme="serverroom"] .crt { display: none; }
+body[data-theme="serverroom"] .vignette { box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.3); animation: none; }
+body[data-theme="serverroom"][data-view="iso"] .vignette { box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.3); }
+/* the status frames the picture: a thin cyan line, amber, then orange and red pulses; only opacity moves (cheap) */
+body[data-theme="serverroom"] .vignette::after {
+  content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; opacity: 0; pointer-events: none;
+}
+body[data-theme="serverroom"][data-defcon="4"] .vignette::after { opacity: 1; box-shadow: inset 0 0 0 1px rgba(47, 212, 255, 0.55); }
+body[data-theme="serverroom"][data-defcon="3"] .vignette::after { opacity: 1; box-shadow: inset 0 0 0 2px rgba(255, 176, 32, 0.8), inset 0 0 40px rgba(255, 176, 32, 0.12); }
+body[data-theme="serverroom"][data-defcon="2"] .vignette::after {
+  box-shadow: inset 0 0 0 3px #ff7a3d, inset 0 0 80px rgba(255, 122, 61, 0.26); animation: sr-pulse 1.4s ease-in-out infinite;
+}
+body[data-theme="serverroom"][data-defcon="1"] .vignette::after {
+  box-shadow: inset 0 0 0 5px #ff3b4e, inset 0 0 110px rgba(255, 59, 78, 0.4); animation: sr-pulse 1s ease-in-out infinite;
+}
+/* the house stripe takes the status colour too */
+body[data-theme="serverroom"][data-defcon="3"] .bar::after { background: var(--sr-amber); }
+body[data-theme="serverroom"][data-defcon="2"] .bar::after { background: var(--sr-orange); }
+body[data-theme="serverroom"][data-defcon="1"] .bar::after { background: var(--sr-red); animation: sr-pulse 1s ease-in-out infinite; }
+
+body[data-theme="serverroom"] .boot {
+  font: 500 17px/1 var(--mono); letter-spacing: 0.24em; color: var(--sr-cyan-l); text-shadow: 0 0 10px rgba(47, 212, 255, 0.5);
+  animation: sr-blink 1s steps(2) infinite;
+}
+
+/* camera */
+body[data-theme="serverroom"] .cam { background: var(--sr-panel); border: 1px solid var(--sr-rule2); border-radius: 3px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+body[data-theme="serverroom"] .cam button {
+  width: 28px; height: 26px; border-right: 1px solid var(--sr-rule); font: 500 15px/1 var(--mono); color: var(--sr-cyan-l);
+}
+body[data-theme="serverroom"] .cam button:last-child { width: auto; padding: 0 9px; font: 500 10px/1 var(--mono); letter-spacing: 0.12em; }
+body[data-theme="serverroom"] .cam button:hover { background: rgba(47, 212, 255, 0.1); color: var(--sr-white); }
+body[data-theme="serverroom"] .cam span { min-width: 32px; font: 500 11px/1 var(--mono); color: var(--sr-steel); border-right: 1px solid var(--sr-rule); }
+
+body[data-theme="serverroom"] .hint-keys {
+  right: 16px; bottom: 14px; padding: 4px 8px 4px 0; border: 1px solid var(--sr-rule); border-radius: 3px; background: rgba(12, 16, 22, 0.85);
+  font: 400 9.5px/1 var(--mono); letter-spacing: 0.04em; color: var(--sr-steel-l);
+}
+body[data-theme="serverroom"] .hint-keys kbd { margin-left: 8px; }
+
+/* building panel and the floor tag */
+body[data-theme="serverroom"] .building { background: var(--sr-panel); border-color: var(--sr-rule2); border-radius: 3px; }
+body[data-theme="serverroom"] .building header { border-bottom-color: var(--sr-rule); background: linear-gradient(90deg, rgba(31, 36, 102, 0.5), rgba(31, 36, 102, 0)); }
+body[data-theme="serverroom"] .building header b { font: 500 10px var(--mono); letter-spacing: 0.18em; color: var(--sr-steel-l); }
+body[data-theme="serverroom"] .building header span { font: 500 13px/1 var(--mono); color: var(--sr-cyan-l); }
+body[data-theme="serverroom"] .building button { border-color: var(--sr-rule2); border-radius: 2px; font: 500 8.5px var(--mono); letter-spacing: 0.06em; color: var(--sr-steel-l); }
+body[data-theme="serverroom"] .building button:hover { color: var(--sr-white); border-color: var(--sr-cyan); }
+body[data-theme="serverroom"] .building li { border-bottom-color: var(--sr-rule); }
+body[data-theme="serverroom"] .building li:hover { background: rgba(47, 212, 255, 0.05); }
+body[data-theme="serverroom"] .building li.cur { border-left-color: var(--sr-cyan); background: rgba(47, 212, 255, 0.09); }
+body[data-theme="serverroom"] .building .no { font: 500 16px/1 var(--mono); color: var(--sr-steel-d); }
+body[data-theme="serverroom"] .building li.cur .no { color: var(--sr-cyan); }
+body[data-theme="serverroom"] .building .dots i { border-radius: 50%; }
+body[data-theme="serverroom"] .building em { color: var(--sr-ink); background: var(--sr-amber); border-radius: 2px; }
+body[data-theme="serverroom"] .floor-tag {
+  border-color: var(--sr-rule2); border-radius: 3px; background: var(--sr-panel);
+  font: 500 11px var(--mono); letter-spacing: 0.18em; color: var(--sr-cyan-l);
+}
+
+/* ─── name plates and bubbles over the engineers: #ops chat ─────────────────────────────────────────────── */
+body[data-theme="serverroom"] .op-label { gap: 0; }
+body[data-theme="serverroom"] .op-label .tag {
+  padding: 2px 5px 1px 4px; border: 0; border-left: 2px solid var(--c); border-radius: 0 2px 2px 0;
+  font: 500 9.5px/1 var(--mono); letter-spacing: 0.04em; color: var(--sr-white); background: rgba(10, 13, 18, 0.86);
+  opacity: 1;
+}
+body[data-theme="serverroom"] .op-label.sel .tag { color: var(--sr-ink); background: var(--sr-cyan); }
+body[data-theme="serverroom"] .op-label.team .tag { box-shadow: inset 0 -2px 0 var(--team); }
+
+body[data-theme="serverroom"] .bubble {
+  --bb: rgba(12, 16, 22, 0.94);
+  max-width: 220px; margin-bottom: 7px; padding: 4px 8px 4px 7px; border: 1px solid var(--sr-rule2); border-radius: 3px;
+  font: 400 10.5px/1.3 var(--mono); color: var(--sr-white); background: var(--bb);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+/* the point towards the engineer */
+body[data-theme="serverroom"] .bubble::after {
+  left: 50%; bottom: -6px; width: 0; height: 0; background: none; transform: translateX(-50%);
+  border: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid var(--bb);
+}
+body[data-theme="serverroom"] .bubble.tool {
+  --bb: rgba(12, 16, 22, 0.88);
+  font-size: 9.5px; color: var(--c-text, var(--c)); border-color: rgba(255, 255, 255, 0.08);
+}
+body[data-theme="serverroom"] .bubble.tool::before { content: "$ "; color: var(--sr-steel-d); }
+/* needs you: an amber page */
+body[data-theme="serverroom"] .bubble.att { --bb: #ffb020; font-weight: 500; color: var(--sr-ink); border-color: #ffb020; }
+/* fault: red */
+body[data-theme="serverroom"] .bubble.err { --bb: #c8202f; font-weight: 500; color: #ffffff; border-color: #ff3b4e; }
+/* canned lines between real events: chat messages in the #ops channel */
+body[data-theme="serverroom"] .bubble.chat {
+  --bb: #eef2f6;
+  padding: 4px 9px 5px; border-color: #eef2f6; border-radius: 3px;
+  font: 600 12px/1.22 var(--sr-head); font-style: normal; letter-spacing: 0.01em; color: var(--sr-indigo-d);
+}
+body[data-theme="serverroom"] .bubble.chat::before {
+  content: var(--sr-chat, "#ops"); display: block; margin-bottom: 1px;
+  font: 500 8.5px/1.2 var(--mono); letter-spacing: 0.06em; color: var(--sr-cyan-d);
+}
+body.tiny-map[data-theme="serverroom"] .bubble { max-width: 160px; font-size: 10px; }
+
+/* comms links between a sub-agent and its lead: a fibre */
+body[data-theme="serverroom"] .links line { stroke-width: 1.5px; stroke-opacity: 0.6; stroke-dasharray: 2 4; }
+body[data-theme="serverroom"] .links line.focus { stroke-width: 2.5px; stroke-opacity: 1; }
+
+/* ─── host card (the drawer) ─────────────────────────────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .drawer {
+  gap: 0; padding: 0; border: 1px solid var(--sr-rule2); border-top: 0; border-radius: 3px; overflow-x: hidden; overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--sr-stripe) 0 0 / 100% 2px no-repeat, rgba(13, 17, 23, 0.985); box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+  -webkit-clip-path: none; clip-path: none;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+@media (min-width: 861px) {
+  body[data-theme="serverroom"] .drawer { top: 8px; right: 8px; bottom: 8px; width: 356px; max-width: calc(100% - 16px); }
+}
+body[data-theme="serverroom"] .drawer > header {
+  position: relative; flex-shrink: 0; align-items: flex-start; padding: 24px 12px 13px 16px; overflow: hidden;
+  border-bottom: 1px solid var(--sr-rule);
+  background: linear-gradient(100deg, rgba(31, 36, 102, 0.55), rgba(31, 36, 102, 0.05));
+}
+/* the host name, from the call sign (set by hud.ts), like a shell prompt */
+body[data-theme="serverroom"] .drawer > header::before {
+  content: "root@" attr(data-host); position: absolute; left: 16px; top: 8px;
+  font: 400 10px/1 var(--mono); letter-spacing: 0.02em; color: var(--sr-cyan);
+}
+body[data-theme="serverroom"] .drawer > header > div { position: relative; z-index: 1; min-width: 0; }
+body[data-theme="serverroom"] .drawer h3 {
+  display: flex; align-items: center; font: 700 28px/1 var(--sr-head); letter-spacing: 0.1em; color: var(--sr-white);
+  flex-wrap: wrap;
+}
+/* its status LED */
+body[data-theme="serverroom"] .drawer h3::before {
+  content: ""; flex-shrink: 0; width: 9px; height: 9px; margin-right: 10px; border-radius: 50%; background: var(--c, var(--sr-cyan));
+  box-shadow: 0 0 8px var(--c, var(--sr-cyan));
+}
+body[data-theme="serverroom"] .drawer h3 small {
+  display: block; width: 100%; margin-top: 4px; font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.02em; color: var(--sr-steel-l);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-theme="serverroom"] .badge {
+  margin-top: 9px; padding: 3px 8px 2px; border: 1px solid var(--c); border-radius: 2px;
+  font: 500 10px/1.2 var(--mono); letter-spacing: 0.08em; color: var(--c-text, var(--c)); background: rgba(0, 0, 0, 0.3);
+}
+body[data-theme="serverroom"] .x {
+  position: relative; z-index: 1; flex-shrink: 0; width: 28px; height: 28px; border: 1px solid var(--sr-rule2); border-radius: 3px;
+  font: 500 13px/1 var(--mono); color: var(--sr-steel-l); background: rgba(0, 0, 0, 0.25);
+}
+body[data-theme="serverroom"] .x:hover { color: var(--sr-white); border-color: var(--sr-cyan); background: rgba(47, 212, 255, 0.1); }
+
+body[data-theme="serverroom"] .drawer dl {
+  flex-shrink: 0; grid-template-columns: auto 1fr; grid-gap: 0 14px; gap: 0 14px; margin: 0; padding: 8px 16px 4px; font-size: 11.5px;
+}
+body[data-theme="serverroom"] .drawer dt {
+  padding: 3px 0 2px; border-bottom: 1px dotted var(--sr-rule2);
+  font: 500 9.5px/1.6 var(--mono); letter-spacing: 0.12em; color: var(--sr-steel);
+}
+body[data-theme="serverroom"] .drawer dd {
+  padding: 3px 0 2px; border-bottom: 1px dotted var(--sr-rule2); font: 400 11px/1.5 var(--mono); color: var(--sr-white);
+}
+
+body[data-theme="serverroom"] .thought-wrap { flex-shrink: 0; margin: 10px 16px 0; }
+body[data-theme="serverroom"] .thought-wrap label, body[data-theme="serverroom"] .log-label, body[data-theme="serverroom"] .team-report label {
+  display: block; font: 700 11px/1 var(--sr-head); letter-spacing: 0.22em; color: var(--sr-steel-l);
+}
+body[data-theme="serverroom"] .thought-wrap label::before, body[data-theme="serverroom"] .log-label::before { content: "// "; font: 500 10px var(--mono); color: var(--sr-cyan-d); }
+/* the console: a terminal block with a prompt and a blinking cursor */
+body[data-theme="serverroom"] #drawer-thought {
+  margin: 6px 0 0; padding: 8px 10px 8px 10px; max-height: 120px; border: 1px solid var(--sr-rule); border-left: 2px solid var(--c, var(--sr-cyan));
+  border-radius: 0 3px 3px 0; background: var(--sr-ink);
+  font: 400 11.5px/1.45 var(--mono); color: var(--sr-cyan-l);
+}
+body[data-theme="serverroom"] #drawer-thought::before { content: "> "; color: var(--sr-cyan); }
+body[data-theme="serverroom"] #drawer-thought::after {
+  content: ""; display: inline-block; width: 6px; height: 11px; margin-left: 3px; vertical-align: -1px; background: var(--sr-cyan);
+  animation: sr-cursor 1s steps(1) infinite;
+}
+body[data-theme="serverroom"] #drawer-thought.att { border-color: var(--sr-amber); color: var(--sr-ink); background: var(--sr-amber); font-weight: 500; }
+body[data-theme="serverroom"] #drawer-thought.att::before, body[data-theme="serverroom"] #drawer-thought.att::after { color: var(--sr-ink); background: none; }
+
+body[data-theme="serverroom"] .ctx-hint {
+  flex-shrink: 0; margin: 10px 16px 0; padding: 8px 10px; border: 1px solid rgba(255, 176, 32, 0.35); border-left: 2px solid var(--sr-amber);
+  border-radius: 0 3px 3px 0; background: rgba(255, 176, 32, 0.07); font: 400 10.5px/1.5 var(--mono); color: #f3dcae;
+}
+body[data-theme="serverroom"] .ctx-hint.very { border-color: rgba(255, 59, 78, 0.45); border-left-color: var(--sr-red); background: rgba(255, 59, 78, 0.1); color: #ffd0d5; }
+body[data-theme="serverroom"] .ctx-hint b { color: var(--sr-white); font-weight: 500; }
+body[data-theme="serverroom"] .ctx-hint code { color: var(--sr-cyan-l); }
+
+body[data-theme="serverroom"] .team-report { flex-shrink: 0; margin: 12px 16px 0; }
+body[data-theme="serverroom"] .team-report label { margin-bottom: 5px; }
+body[data-theme="serverroom"] .team-report li {
+  gap: 0; padding: 4px 0 3px; border-bottom: 1px dotted var(--sr-rule2); font: 400 10.5px/1.3 var(--mono); color: var(--sr-steel);
+}
+body[data-theme="serverroom"] .team-report li > * { margin-right: 6px; }
+body[data-theme="serverroom"] .team-report li > :last-child { margin-right: 0; }
+body[data-theme="serverroom"] .team-report .chip { width: 6px; height: 6px; border-radius: 50%; transform: none; background: var(--c, var(--sr-steel-d)); box-shadow: 0 0 5px var(--c, transparent); }
+body[data-theme="serverroom"] .team-report li b { flex-shrink: 0; white-space: nowrap; font: 700 13px/1 var(--sr-head); letter-spacing: 0.06em; color: var(--sr-white); }
+body[data-theme="serverroom"] .team-report li.me b { text-decoration: none; box-shadow: inset 0 -2px 0 var(--sr-cyan); }
+body[data-theme="serverroom"] .team-report li .st { padding: 0; border: 0; background: none; font: 500 9.5px/1 var(--mono); color: var(--c-text, var(--sr-steel)); }
+body[data-theme="serverroom"] .team-report li.back .st { color: var(--sr-steel); }
+body[data-theme="serverroom"] .team-report p { margin: 7px 0 0; font: 400 10.5px/1.55 var(--mono); color: var(--sr-steel-l); }
+body[data-theme="serverroom"] .team-report p b { color: var(--sr-cyan-l); font-weight: 500; }
+
+body[data-theme="serverroom"] #drawer-sim { flex-shrink: 0; margin: 10px 16px 0; }
+
+body[data-theme="serverroom"] .log-label { flex-shrink: 0; margin: 12px 16px 5px; }
+/* syslog */
+body[data-theme="serverroom"] .log {
+  flex: 1 0 150px; min-height: 150px; margin: 0 16px 14px; padding: 6px 8px; border: 1px solid var(--sr-rule); border-radius: 3px;
+  background: var(--sr-ink); font: 400 10.5px/1.45 var(--mono);
+}
+body[data-theme="serverroom"] .log li { grid-template-columns: 56px 1fr; grid-gap: 6px; gap: 6px; color: var(--sr-steel); }
+body[data-theme="serverroom"] .log time { color: var(--sr-steel-d); }
+body[data-theme="serverroom"] .log .k-tool span { color: var(--sr-steel-l); }
+body[data-theme="serverroom"] .log .k-thought span { color: var(--sr-white); }
+body[data-theme="serverroom"] .log .k-state span { color: var(--sr-cyan); }
+body[data-theme="serverroom"] .log .k-error span { color: var(--sr-red-t); }
+body[data-theme="serverroom"] .log .k-prompt span, body[data-theme="serverroom"] .log .k-attention span { color: var(--sr-amber); }
+body[data-theme="serverroom"] .log .k-prompt span::before { content: var(--sr-orders, "REQUEST ▸ "); font-weight: 500; color: var(--sr-amber); }
+
+/* ─── floating panels: ledger, simulator, editor ───────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .panel {
+  gap: 0; padding: 13px 14px 12px; border: 1px solid var(--sr-rule2); border-top: 0; border-radius: 3px;
+  background: var(--sr-stripe) 0 0 / 100% 2px no-repeat, rgba(13, 17, 23, 0.985);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+  -webkit-clip-path: none; clip-path: none;
+}
+body[data-theme="serverroom"] .panel > * { margin-top: 0; margin-bottom: 9px; }
+body[data-theme="serverroom"] .panel > :last-child { margin-bottom: 0; }
+body[data-theme="serverroom"] .panel h4 { font: 700 14px/1 var(--sr-head); letter-spacing: 0.22em; color: var(--sr-white); }
+body[data-theme="serverroom"] .panel h4 small { margin-left: 8px; font: 400 10px var(--mono); letter-spacing: 0.04em; color: var(--sr-steel); }
+body[data-theme="serverroom"] .panel label { font: 500 9.5px var(--mono); letter-spacing: 0.12em; color: var(--sr-steel); }
+body[data-theme="serverroom"] .panel label small { letter-spacing: 0.02em; color: var(--sr-steel-d); }
+body[data-theme="serverroom"] .ledger-panel header, body[data-theme="serverroom"] .editor-panel header { gap: 0; }
+body[data-theme="serverroom"] .ledger-panel header > *, body[data-theme="serverroom"] .editor-panel header > * { margin-right: 10px; }
+body[data-theme="serverroom"] .ledger-panel header > :last-child, body[data-theme="serverroom"] .editor-panel header > :last-child { margin-right: 0; }
+body[data-theme="serverroom"] .ledger-panel h4, body[data-theme="serverroom"] .editor-panel h4 { flex-shrink: 0; white-space: nowrap; }
+body[data-theme="serverroom"] .tabs { flex-wrap: nowrap; }
+body[data-theme="serverroom"] .tabs button { white-space: nowrap; }
+
+body[data-theme="serverroom"] .sim-row { gap: 0; }
+body[data-theme="serverroom"] .sim-row > * { margin: 0 5px 5px 0; }
+body[data-theme="serverroom"] .sim-row button, body[data-theme="serverroom"] .panel button.danger,
+body[data-theme="serverroom"] #ed-add-object, body[data-theme="serverroom"] #ed-add-station {
+  padding: 6px 8px 5px; border: 1px solid var(--sr-rule); border-radius: 3px; cursor: pointer;
+  font: 500 10px/1 var(--mono); letter-spacing: 0.06em; color: var(--sr-white);
+  background: rgba(255, 255, 255, 0.03); box-shadow: inset 2px 0 0 var(--c, rgba(47, 212, 255, 0.4));
+}
+body[data-theme="serverroom"] .sim-row button:hover { filter: none; border-color: var(--sr-cyan-d); background: rgba(47, 212, 255, 0.08); }
+body[data-theme="serverroom"] .sim-row button.on { color: var(--sr-ink); background: var(--sr-cyan); border-color: var(--sr-cyan); }
+body[data-theme="serverroom"] .danger { color: var(--sr-red-t) !important; box-shadow: inset 2px 0 0 var(--sr-red) !important; }
+
+body[data-theme="serverroom"] .tabs button {
+  margin-left: 2px; padding: 5px 7px 4px; border: 1px solid var(--sr-rule); border-radius: 2px;
+  font: 500 9.5px/1 var(--mono); letter-spacing: 0.06em; color: var(--sr-steel); background: rgba(255, 255, 255, 0.03);
+}
+body[data-theme="serverroom"] .tabs button:hover { color: var(--sr-white); }
+body[data-theme="serverroom"] .tabs button.on { color: var(--sr-ink); background: var(--sr-cyan); border-color: var(--sr-cyan); }
+
+body[data-theme="serverroom"] select, body[data-theme="serverroom"] input[type="number"] {
+  border: 1px solid var(--sr-rule2); border-radius: 2px; color: var(--sr-white); background: var(--sr-ink);
+}
+body[data-theme="serverroom"] .hint { color: var(--sr-steel); }
+body[data-theme="serverroom"] #pose-preview { border: 1px solid var(--sr-rule); background: #12161d; }
+
+/* ledger */
+@media (min-width: 861px) {
+  body[data-theme="serverroom"] .ledger-panel { left: 8px; top: 8px; width: 452px; }
+}
+body[data-theme="serverroom"] .ledger-panel h5 {
+  margin: 4px 0 6px; font: 500 9.5px/1 var(--mono); letter-spacing: 0.14em; color: var(--sr-steel-l);
+}
+body[data-theme="serverroom"] .ledger-panel .tiles { grid-gap: 6px; gap: 6px; }
+body[data-theme="serverroom"] .ledger-panel .tile {
+  padding: 7px 9px 8px 10px; border: 1px solid var(--sr-rule); border-radius: 3px; background: var(--sr-ink);
+  box-shadow: inset 2px 0 0 var(--sr-cyan);
+}
+body[data-theme="serverroom"] .ledger-panel .tile:nth-child(2) { box-shadow: inset 2px 0 0 var(--sr-blue); }
+body[data-theme="serverroom"] .ledger-panel .tile:nth-child(3) { box-shadow: inset 2px 0 0 var(--sr-green); }
+body[data-theme="serverroom"] .ledger-panel .tile label { display: block; font-size: 9px; letter-spacing: 0.12em; }
+body[data-theme="serverroom"] .ledger-panel .tile b {
+  margin-top: 4px; font: 500 20px/1 var(--mono); letter-spacing: 0; color: var(--sr-white);
+}
+body[data-theme="serverroom"] .ledger-panel .tile small { margin-top: 3px; font: 400 10px/1.3 var(--mono); color: var(--sr-steel); }
+/* chart: sessions in cyan, sub-agents in indigo-blue (the inline colours are the bunker's) */
+body[data-theme="serverroom"] .lchart rect[fill="#3987e5"] { fill: #2fd4ff; }
+body[data-theme="serverroom"] .lchart rect[fill="#d95926"] { fill: #4d7cff; }
+body[data-theme="serverroom"] .lchart .legend i[style*="#3987e5"] { background: #2fd4ff !important; }
+body[data-theme="serverroom"] .lchart .legend i[style*="#d95926"] { background: #4d7cff !important; }
+body[data-theme="serverroom"] .lchart .day:hover .hit { fill: rgba(47, 212, 255, 0.08); }
+body[data-theme="serverroom"] .lchart .base { stroke: var(--sr-rule2); }
+body[data-theme="serverroom"] .lchart .legend { gap: 0; font: 400 10.5px/1.2 var(--mono); color: var(--sr-white); }
+body[data-theme="serverroom"] .lchart .legend > * { margin-right: 14px; }
+body[data-theme="serverroom"] .lchart .legend .peak { margin-right: 0; color: var(--sr-steel); }
+body[data-theme="serverroom"] .lchart .axis { font: 400 9.5px var(--mono); color: var(--sr-steel); }
+body[data-theme="serverroom"] .lchart details { margin-top: 4px; font: 400 10.5px var(--mono); color: var(--sr-steel); }
+body[data-theme="serverroom"] .ltable, body[data-theme="serverroom"] .lchart table { font: 400 11px/1.3 var(--mono); color: var(--sr-steel-l); }
+body[data-theme="serverroom"] .ltable th, body[data-theme="serverroom"] .lchart th {
+  padding: 3px 5px; font: 500 9px var(--mono); letter-spacing: 0.12em; color: var(--sr-steel);
+}
+body[data-theme="serverroom"] .ltable td, body[data-theme="serverroom"] .lchart td { padding: 4px 5px; border-top: 1px dotted var(--sr-rule2); }
+body[data-theme="serverroom"] .ltable td:first-child { color: var(--sr-white); }
+body[data-theme="serverroom"] .ledger-panel .hint { margin-top: 6px; font: 400 10px/1.5 var(--mono); color: var(--sr-steel); }
+
+@media (min-width: 861px) {
+  body[data-theme="serverroom"].drawer-open .editor-panel { right: 372px; }
+}
+
+/* ─── access gate ─────────────────────────────────────────────────────────────────────────────────────── */
+body[data-theme="serverroom"] .gate { background: rgba(8, 10, 14, 0.95); }
+body[data-theme="serverroom"] .gate-card {
+  border: 1px solid var(--sr-rule2); border-top: 0; border-radius: 3px; -webkit-clip-path: none; clip-path: none;
+  background: var(--sr-stripe) 0 0 / 100% 2px no-repeat, #12161d;
+}
+body[data-theme="serverroom"] .gate-card h2 { font: 700 16px var(--sr-head); letter-spacing: 0.24em; color: var(--sr-white); }
+body[data-theme="serverroom"] .gate-card input { border: 1px solid var(--sr-rule2); border-radius: 2px; background: var(--sr-ink); }
+body[data-theme="serverroom"] .gate-card button { border-radius: 2px; font: 500 13px var(--mono); letter-spacing: 0.16em; color: var(--sr-ink); background: var(--sr-cyan); }
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="serverroom"] .vignette::after, body[data-theme="serverroom"] .bar::after { animation: none !important; }
+}
+
+/* ─── lift between floors: perforated steel doors with a cyan edge, an indigo cab ───────────────────────── */
+body[data-theme="serverroom"] .lift .door {
+  background:
+    radial-gradient(circle, rgba(10, 13, 18, 0.55) 0 1.5px, transparent 2px) 0 0 / 8px 8px,
+    linear-gradient(90deg, #5e6876, #8e98a5 45%, #6f7987);
+}
+body[data-theme="serverroom"] .lift .door::after { width: 6px; background: linear-gradient(90deg, #1491b8, #2fd4ff); opacity: 1; }
+body[data-theme="serverroom"] .lift.cab.shut { background: rgba(14, 17, 48, 0.92); }
+body[data-theme="serverroom"] .lift-panel {
+  border: 1px solid var(--sr-rule2); border-radius: 3px; background: var(--sr-graphite);
+  box-shadow: 0 0 0 4px #0c1017, 0 0 0 5px var(--sr-rule), 0 12px 40px rgba(0, 0, 0, 0.55);
+}
+body[data-theme="serverroom"] .lift-ind { border-color: var(--sr-rule); border-radius: 2px; background: var(--sr-ink); }
+body[data-theme="serverroom"] .lift-arrow { font: 500 20px/1 var(--mono); color: var(--sr-cyan); }
+body[data-theme="serverroom"] .lift-no { font: 500 48px/1 var(--mono); color: var(--sr-cyan-l); text-shadow: 0 0 12px rgba(47, 212, 255, 0.55); }
+body[data-theme="serverroom"] .lift-label { font: 700 15px var(--sr-head); letter-spacing: 0.26em; color: var(--sr-white); }
+body[data-theme="serverroom"] .lift-note { font: 400 10.5px var(--mono); color: var(--sr-steel); }
+body[data-theme="serverroom"] .lift-dots i { border-radius: 50%; background: var(--sr-cyan); }
