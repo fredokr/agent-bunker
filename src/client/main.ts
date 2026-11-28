@@ -19,7 +19,7 @@ type ViewMode = 'iso' | 'flat';
 
 async function boot() {
   const params = new URLSearchParams(location.search);
-  const th = installTheme(pickTheme());
+  const th = installTheme(await pickTheme());   // a theme other than the bunker is fetched here, on demand
   const [manifest, fileLayout] = await Promise.all([
     fetch('/assets/sprites.json').then((r) => r.json() as Promise<SpriteManifest>),
     fetch(`/assets/${th.layout ?? 'room-layout.json'}`).then((r) => r.json() as Promise<Layout>),

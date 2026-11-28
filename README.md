@@ -149,7 +149,8 @@ generated at load. `?theme=paddock` picks one directly; otherwise the last choic
 A theme is a `Theme` object ([`src/client/themes/theme.ts`](src/client/themes/theme.ts)):
 its own map, operator kits, objects, tiles, walls, operator sheets, background, particles and
 HUD wording. Whatever it leaves out falls back to the bunker's. Add it to `THEMES` in
-`src/client/themes/index.ts`. The paddock's HUD words come in language packs
+`src/client/themes/index.ts` with a dynamic `import()`: each theme is a separate chunk,
+downloaded only when it is picked. The paddock's HUD words come in language packs
 (`addPaddockWords()`, English built in, picked by the browser's language or `?lang=`).
 
 How the isometric art is made (`src/client/iso/`): `isokit.ts` rasterises boxes and
