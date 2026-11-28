@@ -3,12 +3,13 @@
 // Only the bunker is in the main bundle. Every other theme is a separate chunk (its art, HUD code and CSS),
 // fetched only when it is picked: people who never switch themes never download them.
 //
-// Two levels of theme:
-// - the page theme (THEME button, ?theme=): the HUD wording and look, and the default for new floors;
-// - each floor's theme (building panel): the art of that floor's map. Floors can mix themes.
+// Each floor has a theme (building panel, or THEME for the floor on screen), and the whole page follows the floor
+// on screen: its map, and the HUD's look and wording (applyUi, switched while the lift hides the view). The theme
+// picked last (THEME, ?theme=) is also the default for new floors. Floors can mix themes.
 // A theme's art is generated from catalogues (operator kits, objects, isometric builders) that are module-level
-// lists. withTheme() puts one theme's catalogues in place while its art is built, then restores the page theme.
+// lists. withTheme() puts one theme's catalogues in place while its art is built, then restores the page's.
 
+import { STATE_LABEL } from '../../shared/protocol.ts';
 import { loadAssets, type Assets, type SpriteManifest } from '../assets.ts';
 import { OBJECTS } from '../art/objects.ts';
 import { OPERATORS } from '../art/palette.ts';
@@ -99,27 +100,41 @@ export function themeKit(id: string): Promise<Kit> {
   return kit;
 }
 
-/** Makes t the page theme: its catalogues by default, its texts on the page. */
-export function installTheme(t: Theme): Theme {
+/** The theme picked last: the default for new floors (THEME button, kept in this browser). */
+export function saveDefaultTheme(id: string): void {
+  try { localStorage.setItem(KEY, id); } catch { /* storage blocked: ?theme= still works */ }
+}
+
+// the page as the bunker has it, taken before any theme changes it
+let base: { title: string; brand: string; sub: string; labels: Record<string, string> } | undefined;
+let ui: Theme | undefined;
+
+/**
+ * Dresses the page in t: catalogues, body[data-theme] (the theme's CSS), tab title, brand, THEME button, and its
+ * shell (HUD wording). The previous theme's shell is undone first. Called for the floor on screen (main.ts bind).
+ */
+export function applyUi(t: Theme): void {
+  if (ui === t) return;
+  const brand = document.querySelector('.brand b'), sub = document.querySelector('.brand small');
+  base ??= { title: document.title, brand: brand?.textContent ?? '', sub: sub?.textContent ?? '', labels: { ...STATE_LABEL } };
+  ui?.unshell?.();
+  Object.assign(STATE_LABEL, base.labels);
   page = t;
   useCatalogues(t);
   document.body.dataset.theme = t.id;
-  if (t.title) document.title = t.title;
-  const brand = document.querySelector('.brand b'), sub = document.querySelector('.brand small');
-  if (brand && t.brand) brand.textContent = t.brand;
-  if (sub && t.sub) sub.textContent = t.sub;
+  document.title = t.title ?? base.title;
+  if (brand) brand.textContent = t.brand ?? base.brand;
+  if (sub) sub.textContent = t.sub ?? base.sub;
   const btn = document.getElementById('btn-theme');
-  if (btn) {
-    btn.textContent = `THEME: ${t.label}`;
-    btn.onclick = () => {
-      const i = THEMES.findIndex((e) => e.id === t.id);
-      const next = THEMES[(i + 1) % THEMES.length];
-      try { localStorage.setItem(KEY, next.id); } catch { /* storage blocked: the ?theme= below still works */ }
-      const params = new URLSearchParams(location.search);
-      params.set('theme', next.id);
-      location.href = `${location.pathname}?${params.toString()}`;
-    };
-  }
+  if (btn) btn.textContent = `THEME: ${t.label}`;
+  ui = t;
   t.shell?.();
+}
+
+/** Start-up: dresses the page in t, and wires THEME (next theme for the floor on screen, see main.ts). */
+export function installTheme(t: Theme, onNext: () => void): Theme {
+  applyUi(t);
+  const btn = document.getElementById('btn-theme');
+  if (btn) btn.onclick = onNext;
   return t;
 }

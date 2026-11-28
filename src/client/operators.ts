@@ -40,13 +40,17 @@ export class Operator {
   sleepIn?: Station;            // bunk station the operator is asleep at
   wokeAt = -1e9;                // seconds, for the get-out-of-bed animation
   wokeFrom?: Station;
+  /** Taking the lift to another floor (floors.ts regroup): walks into it and fades out, like leaving. */
+  boarding = false;
+  /** Walking speed factor (a whole floor moving at once hurries a little). */
+  rush = 1;
 
   constructor(info: AgentInfo, world: World, instant: boolean) {
     this.id = info.id;
     this.info = info;
     const T = world.T;
-    const sp = world.layout.spawn;
-    this.x = sp.x * T + T; // centred on the 2-tile door
+    const sp = world.entry;
+    this.x = sp.x * T + T; // centred on the 2-tile door (or lift)
     this.y = sp.y * T + T - 2;
     if (instant) {
       const spot = world.book(this.id, info.state, { x: sp.x, y: sp.y }, undefined, info.state === 'BRIEFING' ? !info.parentId : undefined);
@@ -71,13 +75,14 @@ export class Operator {
     const T = world.T;
     const info = this.info;
     // fade
-    if (info.leaving && this.debrief(world, now, ops)) {
+    if (info.leaving && !this.boarding && this.debrief(world, now, ops)) {
       // walking to its lead / reporting (see debrief)
-    } else if (info.leaving) {
-      if (this.goal?.x !== world.layout.spawn.x || this.goal?.y !== world.layout.spawn.y) {
+    } else if (info.leaving || this.boarding) {
+      const out = world.entry;
+      if (this.goal?.x !== out.x || this.goal?.y !== out.y) {
         world.release(this.id);
         this.station = undefined;
-        this.goTo(world, world.layout.spawn.x, world.layout.spawn.y);
+        this.goTo(world, out.x, out.y);
       }
       if (!this.path.length && this.arrived) this.alpha = Math.max(0, this.alpha - dt * 1.5);
       if (this.alpha <= 0) this.gone = true;
@@ -96,7 +101,7 @@ export class Operator {
       const d = Math.hypot(dx, dy);
       // ease in from a standstill, slow down for the last half tile
       const remaining = d + (this.path.length - 1) * T;
-      this.vel += ((remaining < 9 ? SPEED * 0.5 : SPEED) - this.vel) * Math.min(1, dt * 9);
+      this.vel += ((remaining < 9 ? SPEED * 0.5 : SPEED) * this.rush - this.vel) * Math.min(1, dt * 9);
       const step = Math.max(this.vel, 6) * dt;
       this.walkDist += step;
       this.ox += (0 - this.ox) * Math.min(1, dt * 8);

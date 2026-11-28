@@ -458,11 +458,42 @@ const blastDoor: ObjDef = {
   },
 };
 
+// The lift between floors, set in a 2-tile gap of a north wall ('D' tiles). With several floors, operators
+// arrive and leave through it instead of the entrance (world.ts entry). Frames = how far the doors are open.
+// top > 0: the engine draws flat, non-solid objects with no height as floor markings, under the walls.
+const lift: ObjDef = {
+  w: 2, h: 1, top: 4, frames: 6, fps: 0, modes: 1, solid: false, label: 'LIFT',
+  glow: [{ x: 16, y: 6, r: 8, color: P.amber, pulse: 1.2 }],
+  draw(g, f) {
+    const open = Math.round((f / 5) * 12);
+    rect(g, 0, 0, 32, 4, P.wallFaceD);                        // wall above the lintel
+    g.translate(0, 4);
+    rect(g, 0, 0, 32, 16, P.steelD);                          // frame
+    rect(g, 3, 4, 26, 12, '#3a3322');                         // the lit cab behind
+    hline(g, 3, 4, 26, P.amberD);
+    const leaf = (x: number, w: number) => {
+      if (w <= 0) return;
+      rect(g, x, 4, w, 12, P.steel);
+      vline(g, x, 4, 12, P.steelL);
+      for (let y = 6; y < 13; y += 3) hline(g, x + 1, y, w - 1, P.steelD);   // ribs
+      rect(g, x, 14, w, 2, P.hazA);                                            // hazard band
+    };
+    leaf(3, 13 - open);
+    leaf(16 + open, 13 - open);
+    rect(g, 0, 0, 32, 4, P.steelDD); hline(g, 0, 0, 32, P.steelL);            // lintel
+    px(g, 13, 1, P.amber); px(g, 12, 2, P.amber); px(g, 13, 2, P.amber); px(g, 14, 2, P.amber);   // ▲
+    px(g, 17, 1, P.amberD); px(g, 18, 1, P.amberD); px(g, 19, 1, P.amberD); px(g, 18, 2, P.amberD); // ▼
+  },
+};
+
 export const OBJECTS: Record<string, ObjDef> = {
   terminalDesk, holoTable, radarConsole, uplinkConsole, dish, radioDesk, serverRack, coolingUnit,
   crates, coffee, messTable, bunk, lockers, sandbags, gunRack, generator, barrel, tacticalBoard, wallScreen, blastDoor,
-  briefingTable,
+  briefingTable, lift,
 };
+
+/** Object types that open for operators walking up to them (the renderers animate them by frame). */
+export const DOOR_TYPES = new Set(['blastDoor', 'lift']);
 
 export function buildObjectSheet(def: ObjDef): HTMLCanvasElement {
   const fw = def.w * S, fh = def.h * S + def.top;

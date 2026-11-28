@@ -6,7 +6,7 @@
 
 import './hud.css';
 import type { Theme } from '../theme.ts';
-import { applyPaddockHud, paddockZoneName } from './hud.ts';
+import { applyPaddockHud, paddockZoneName, removePaddockHud } from './hud.ts';
 import { PADDOCK_KITS } from './kits.ts';
 import { PADDOCK_ISO, PADDOCK_OBJECTS, paddockEmit } from './objects.ts';
 import { buildPaddockOperatorSheet } from './operators.ts';
@@ -39,4 +39,5 @@ export const PADDOCK: Theme = {
   liveObjects: ['pdWallScreen', 'pdBigScreen'],   // the timing screens are always on
   alarmObjects: ['pdWallScreen', 'pdBigScreen', 'pdBriefTable', 'pdDataDesk'],
   shell: applyPaddockHud,
+  unshell: removePaddockHud,
 };

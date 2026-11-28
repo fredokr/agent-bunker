@@ -15,6 +15,8 @@ export interface Ride {
   label: string;         // under the number: the floor's project, or what is happening
   note?: string;         // small line under it
   work: () => unknown;   // done with the doors shut (may return a promise)
+  /** Inside the cab: no doors on screen, the view dims around the indicator (the map's own lift did the doors). */
+  cab?: boolean;
 }
 
 export class Lift {
@@ -34,6 +36,7 @@ export class Lift {
     q('.lift-label').textContent = r.label;
     q('.lift-note').textContent = r.note ?? '';
     el.hidden = false;
+    el.classList.toggle('cab', !!r.cab);
     el.classList.remove('open');
     void el.offsetWidth;            // restart the transition
     el.classList.add('shut');

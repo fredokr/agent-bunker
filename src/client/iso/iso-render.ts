@@ -14,6 +14,7 @@ import type { Scene } from '../render.ts';
 import type { PlacedObject, Station, World } from '../world.ts';
 import type { OpPalette } from '../art/palette.ts';
 import { Iso, tex } from './isokit.ts';
+import { DOOR_TYPES } from '../art/objects.ts';
 import { buildBunkSheet, buildIsoObjects, buildWalls, SLEEP_HEAD, WALL_LOW, WALL_MID, WALL_TALL, type IsoSheet, type WallSprite } from './iso-objects.ts';
 import { theme, type Emit, type Proj } from '../themes/theme.ts';
 import { buildIsoOperatorSheet, IANCHOR, ICELL_H, ICELL_W, IHEAD, IPOSES, WALK_PX_PER_FRAME, isoRow, type IView } from './iso-operator.ts';
@@ -60,7 +61,6 @@ export class IsoRenderer {
   private projFn: Proj = (gx, gy, z) => this.proj(gx, gy, z);
   tubes: Tube[] = [];
   particles: Particle[] = [];
-  doorOpen = 0;
   cam = { x: 0, y: 0, zoom: 1 };
   pxW = 1;
   pxH = 1;
@@ -138,6 +138,13 @@ export class IsoRenderer {
     const b = this.bounds;
     this.cam.x = Math.max(b.x0, Math.min(b.x1, this.cam.x - dxDev / this.cam.zoom));
     this.cam.y = Math.max(b.y0, Math.min(b.y1, this.cam.y - dyDev / this.cam.zoom));
+  }
+  /** Puts the camera at (x, y) in iso px with a whole-step zoom (camera moves of the floor-to-floor ride). */
+  look(x: number, y: number, zoom = this.cam.zoom) {
+    this.cam.x = x;
+    this.cam.y = y;
+    const z = Math.max(1, Math.min(8, Math.round(zoom)));
+    if (z !== this.cam.zoom) { this.cam.zoom = z; this.alloc(); }
   }
   /** Zoom by whole steps, keeping the point under the cursor fixed. */
   zoomAt(step: number, dx = this.pxW / 2, dy = this.pxH / 2) {
@@ -279,9 +286,7 @@ export class IsoRenderer {
       sleepers.push({ op, o, upper });
     }
 
-    const sp = world.layout.spawn;
-    const near = [...s.ops.values()].some((o) => Math.abs(o.x - (sp.x * 16 + 16)) < 40 && Math.abs(o.y - (sp.y * 16 + 16)) < 40);
-    this.doorOpen = Math.max(0, Math.min(1, this.doorOpen + (near ? dt * 2 : -dt * 1.2)));
+    world.updateDoors(s.ops.values(), dt);   // entrance and lift open for operators near them
 
     // slot operators into the static order
     const slots = new Map<number, Operator[]>();
@@ -314,7 +319,7 @@ export class IsoRenderer {
       const bed = beds.get(o.id);
       const sh = bed ? this.bunkSheet(bed.lower, bed.upper) : it.sheet!;
       const mode = modeOf(o, sh);
-      const frame = o.type === 'blastDoor' ? Math.round(this.doorOpen * (sh.frames - 1)) : Math.floor(t * sh.fps + hashXY(o.x, o.y) * 7) % sh.frames;
+      const frame = DOOR_TYPES.has(o.type) ? Math.round((world.doors.get(o.id) ?? 0) * (sh.frames - 1)) : Math.floor(t * sh.fps + hashXY(o.x, o.y) * 7) % sh.frames;
       g.drawImage(sh.img, frame * sh.cw, mode * sh.ch, sh.cw, sh.ch, it.px, it.py, sh.cw, sh.ch);
       if (o.type === 'coffee' && Math.random() < dt * 1.5) this.emit(o.x + 0.45, o.y + 0.35, 26, 1, 'steam');
       if (o.type === 'generator' && Math.random() < dt * 3) this.emit(o.x + 0.5, o.y + 0.7, 32, 1, 'smoke');

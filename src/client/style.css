@@ -432,6 +432,12 @@ body[data-view="iso"] .building { top: 50px; }
 /* ─── lift: doors shut over the map while the building changes floor (lift.ts) ─── */
 .lift { position: absolute; inset: 0; z-index: 2; overflow: hidden; cursor: progress; }
 body.riding .floor-tag { visibility: hidden; }
+/* inside the cab (a ride through the map's lift): no doors, the view dims around the indicator */
+.lift.cab .door { display: none; }
+.lift.cab { background: rgba(4, 6, 5, 0); transition: background .22s; }
+.lift.cab.shut { background: rgba(4, 6, 5, .93); }
+.lift.cab.open { background: rgba(4, 6, 5, 0); transition-duration: .3s; }
+body[data-theme="paddock"] .lift.cab.shut { background: rgba(7, 26, 51, .9); }
 .lift .door {
   position: absolute; top: 0; bottom: 0; width: 50.5%; transition: transform .28s cubic-bezier(.55, 0, .35, 1);
   background:

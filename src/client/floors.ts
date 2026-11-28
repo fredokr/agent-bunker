@@ -15,7 +15,7 @@ import { Lift, type Ride } from './lift.ts';
 import { Operator } from './operators.ts';
 import { Renderer } from './render.ts';
 import { rootOf } from './teams.ts';
-import { THEMES, themeKit, withTheme, type Kit } from './themes/index.ts';
+import { THEMES, saveDefaultTheme, themeKit, withTheme, type Kit } from './themes/index.ts';
 import { World } from './world.ts';
 
 const THEMES_KEY = 'bunker.floorThemes';   // floor name → theme id, in this browser
@@ -79,6 +79,13 @@ export class Building {
   onSwitch: (f: Floor) => void = () => {};
   /** Every change of what is on screen rides the lift (lift.ts): doors shut while the next floor is built. */
   readonly lift = new Lift();
+  /**
+   * The ride through the maps' own lifts (main.ts): returns how to ride from one floor to the other, or nothing
+   * when it cannot (flat view, a floor not built yet, a map without a lift): the doors on screen take over.
+   */
+  travel?: (from: Floor, to: Floor) => ((r: Ride) => Promise<void>) | undefined;
+  /** A ride is under way: other moves wait for it. */
+  busy = false;
   private next?: Floor;                 // asked for during a ride: gone to when the doors open
   private heading?: Floor;              // where the lift is going now
   private refits = new Set<Promise<void>>();   // saved floor themes being applied
@@ -143,23 +150,24 @@ export class Building {
   }
 
   /** Rides the lift, then goes on to a floor asked for meanwhile. */
-  private ride(r: Ride) {
-    this.lift.ride(r)
+  private ride(r: Ride, via?: (r: Ride) => Promise<void>) {
+    this.busy = true;
+    (via ? via(r) : this.lift.ride(r))
       .catch((e) => console.error('[floors]', e))
-      .finally(() => { this.heading = undefined; const n = this.next; this.next = undefined; if (n) this.go(n); });
+      .finally(() => { this.busy = false; this.heading = undefined; const n = this.next; this.next = undefined; if (n) this.go(n); });
   }
 
   /** Shows floor f: the lift takes you there. */
   go(f: Floor) {
     if (!this.floors.includes(f)) return;
-    if (this.lift.busy) { this.next = f; return; }
+    if (this.busy) { this.next = f; return; }
     if (f === this.current) return;
     this.heading = f;
     this.ride({
       from: this.number(this.current), to: this.number(f), label: f.label,
       note: f.shown ? '' : `${f.present().length} on this floor`,
       work: () => { this.current = f; this.onSwitch(f); this.renderPanel(); },
-    });
+    }, this.travel?.(this.current, f));   // through the maps' lifts when it can, else the doors on screen
   }
 
   /** One floor up (+1) or down (−1), from where the lift is going. */
@@ -184,41 +192,72 @@ export class Building {
     this.renderPanel();
   }
 
-  /** Next theme for floor f, remembered in this browser by the floor's name. The floor on screen rides the lift. */
-  cycleTheme(f: Floor) {
+  /**
+   * Next theme for floor f, remembered in this browser by the floor's name. The floor on screen rides the lift.
+   * asDefault (THEME button): new floors get it too.
+   */
+  cycleTheme(f: Floor, asDefault = false) {
     const i = THEMES.findIndex((t) => t.id === f.theme.id);
     const next = THEMES[(i + 1) % THEMES.length];
     if (f.key && f.key !== ALL) { this.themes[f.label] = next.id; save(THEMES_KEY, this.themes); }
+    if (asDefault) { saveDefaultTheme(next.id); void themeKit(next.id).then((k) => { this.pageKit = k; }); }
     if (f !== this.current) { void this.retheme(f, next.id); return; }
-    if (this.lift.busy) return;
+    if (this.busy) return;
     const n = this.number(f);
     this.ride({ from: n, to: n, label: f.label, note: `refitting: ${next.label}`, work: () => this.retheme(f, next.id) });
   }
 
-  /** One floor per project, or one room for everyone. Operators are placed again, instantly. */
+  /**
+   * One floor per project, or one room for everyone. With regroup (main.ts), everyone goes by the lifts: this
+   * floor's operators board, and the new floor's arrive wave by wave. Without it, they are placed again, instantly.
+   */
   setSplit(on: boolean, agents: Map<string, AgentInfo>) {
-    if (this.lift.busy) return;
+    if (this.busy) return;
+    const via = this.regroup?.(on);
     this.ride({
       from: this.number(this.current), to: 1, label: on ? 'FLOORS' : 'ONE ROOM',
       note: on ? 'one floor per project' : 'everyone in one room',
-      work: () => {
-        this.split = on;
-        save(SPLIT_KEY, on ? 'on' : 'off');
-        const infos = [...this.where.keys()].map((id) => this.where.get(id)!.ops.get(id)?.info).filter((a): a is AgentInfo => !!a);
-        this.floors = [];
-        this.where.clear();
-        this.next = undefined;
-        const lobby = this.add('', '');
-        for (const a of infos) {
-          const f = this.floorFor(a, agents);
-          f.ops.set(a.id, new Operator(a, f.world, true));
-        }
-        this.current = this.floors.includes(lobby) ? lobby : this.floors[0];
-        this.onSwitch(this.current);
-        this.renderPanel();
-        return Promise.all([...this.refits]);   // floors with a saved theme: refitted before the doors open
-      },
-    });
+      work: () => this.rehouse(on, agents, !!via),
+    }, via);
+  }
+
+  /** The regrouping by the lifts (main.ts), or nothing when it cannot run (flat view, no lift, reduced motion). */
+  regroup?: (on: boolean) => ((r: Ride) => Promise<void>) | undefined;
+  /** Agents not on the map for now: boarding a lift, or waiting for their wave (main.ts sync skips them). */
+  waiting = new Set<string>();
+  /** Operators use the lift even on a single floor (the one room filling up by the lift). */
+  liftHold = false;
+
+  /** Builds the new arrangement. hold: the floor on screen stays empty, its agents wait for admit(). */
+  private rehouse(on: boolean, agents: Map<string, AgentInfo>, hold: boolean) {
+    this.split = on;
+    save(SPLIT_KEY, on ? 'on' : 'off');
+    const infos = [...agents.values()].filter((a) => !a.leaving);
+    this.floors = [];
+    this.where.clear();
+    this.waiting.clear();
+    this.next = undefined;
+    const lobby = this.add('', '');
+    const placed = infos.map((a) => [a, this.floorFor(a, agents)] as const);
+    this.current = this.floors.includes(lobby) ? lobby : this.floors[0];
+    for (const [a, f] of placed) {
+      if (hold && f === this.current) this.waiting.add(a.id);
+      else f.ops.set(a.id, new Operator(a, f.world, true));
+    }
+    this.onSwitch(this.current);
+    this.renderPanel();
+    return Promise.all([...this.refits]);   // floors with a saved theme: refitted before the doors open
+  }
+
+  /** Brings a waiting agent onto its floor: it walks in by the lift (or the entrance). */
+  admit(id: string, agents: Map<string, AgentInfo>, rush = 1) {
+    if (!this.waiting.delete(id)) return;
+    const a = agents.get(id);
+    if (!a || a.leaving) return;
+    const f = this.floorFor(a, agents);
+    const op = new Operator(a, f.world, false);
+    op.rush = rush;
+    f.ops.set(id, op);
   }
 
   /** Moves every floor's operators; closes floors that stayed empty. */
@@ -230,7 +269,7 @@ export class Building {
       }
       f.emptySince = f.ops.size ? 0 : f.emptySince || now;
     }
-    if (this.lift.busy) return;   // the building changes shape only with the doors open
+    if (this.busy) return;   // the building changes shape only with the doors open
     const stale = this.floors.filter((f) => f.emptySince && now - f.emptySince > EMPTY_MS);
     for (const f of stale) {
       if (this.floors.length < 2) break;
@@ -253,6 +292,8 @@ export class Building {
     if (!el) return;
     const floors = this.floors.filter((f) => f.key !== '');
     el.hidden = this.split ? floors.length < 2 : false;
+    // several floors: operators come and go by the lift (one floor: the entrance, as in a single room)
+    for (const f of this.floors) f.world.viaLift = this.liftHold || (this.split && floors.length > 1);
     const rows = [...floors].reverse().map((f) => {
       const here = f.present();
       const waiting = here.filter((a) => a.attention).length;

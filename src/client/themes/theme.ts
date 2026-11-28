@@ -48,8 +48,10 @@ export interface Theme {
   liveObjects?: string[];         // types lit (mode 1) even with nobody at them
   alarmObjects?: string[];        // types that turn red (mode 2) at DEFCON 1, besides the bunker's
 
-  /** Page texts and controls (called once at start-up, after the brand and the THEME button are set). */
+  /** Page texts and controls: called when a floor of this theme comes on screen (themes/index.ts applyUi). */
   shell?(): void;
+  /** Undoes shell(): another theme's floor comes on screen. A theme with a shell must have one. */
+  unshell?(): void;
 }
 
 export const BUNKER: Theme = { id: 'bunker', label: 'BUNKER' };

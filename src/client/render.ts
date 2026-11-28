@@ -2,6 +2,7 @@
 // Everything is drawn at native resolution (640×384) and scaled up by whole pixels.
 
 import { theme } from './themes/theme.ts';
+import { DOOR_TYPES } from './art/objects.ts';
 import { drawObjectFrame, drawOperatorFrame, type Assets } from './assets.ts';
 import { canvas, hashXY, text, textWidth, type G } from './art/pixel.ts';
 import { OPERATORS, P, STATE_COLOR, type OpPalette } from './art/palette.ts';
@@ -33,7 +34,6 @@ export class Renderer {
   lg: G;
   floor!: HTMLCanvasElement;
   particles: Particle[] = [];
-  doorOpen = 0;
   emitAcc = 0;
   private pals = [...OPERATORS];   // this view's operator kits, taken when its theme's art is built
   private th = theme();
@@ -119,10 +119,8 @@ export class Renderer {
       if (mode === 2) errorAt.push(o);
     }
 
-    // blast door opens when someone is near it
-    const sp = world.layout.spawn;
-    const near = [...s.ops.values()].some((o) => Math.abs(o.x - (sp.x * T + T)) < T * 2.5 && Math.abs(o.y - (sp.y * T + T)) < T * 2.5);
-    this.doorOpen = Math.max(0, Math.min(1, this.doorOpen + (near ? dt * 2 : -dt * 1.2)));
+    // doors (entrance, lift) open when someone is near them
+    world.updateDoors(s.ops.values(), dt);
 
     // sleepers: top-down only the top bed shows, so the upper sleeper wins
     const beds = new Map<string, { op: Operator; upper: boolean }>();
@@ -143,7 +141,7 @@ export class Renderer {
       const d = sheet.def;
       let mode = using.get(o.id) ?? 0;
       if (alarm && d.modes === 3 && (o.type === 'wallScreen' || o.type === 'holoTable' || o.type === 'radarConsole' || o.type === 'briefingTable')) mode = 2;
-      const frame = o.type === 'blastDoor' ? Math.round(this.doorOpen * (d.frames - 1)) : Math.floor(t * d.fps + hashXY(o.x, o.y) * 7) % d.frames;
+      const frame = DOOR_TYPES.has(o.type) ? Math.round((world.doors.get(o.id) ?? 0) * (d.frames - 1)) : Math.floor(t * d.fps + hashXY(o.x, o.y) * 7) % d.frames;
       const ySort = d.wall ? -1 : (o.y + d.h) * T - 1;
       const bed = beds.get(o.id);
       list.push({ y: ySort, draw: () => {

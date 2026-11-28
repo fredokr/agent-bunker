@@ -141,15 +141,25 @@ project, a dot per operator in its state colour, and how many are waiting on you
 floor, or press `PgUp` / `PgDn`, to go there. Clicking an agent in the roster takes you to
 its floor. Every floor keeps running while you look at another one.
 
-Getting there takes the lift: the doors close over the map, the indicator counts the floors
-up or down, and they open on the new floor. The doors stay shut while a floor is being
-built (the first visit, or a new theme), so they are also the loading screen. ONE ROOM and
-SPLIT ride it too. Each page theme styles its own doors: blast doors in the bunker, garage
-shutters in the paddock.
+Getting there takes the lift. Each map has one in its north wall (the end of the Terminal
+Bay in the bunker, the motorhome facade in the paddock): the camera glides to it, its doors
+open and close, the indicator counts the floors, and the next floor appears framed on its
+own lift as the doors open on the room. The first visit to a floor (its art is being built),
+a new theme and the flat view use doors that close over the whole map
+instead, so they double as the loading screen: blast doors in the bunker, garage shutters in
+the paddock.
+
+With several floors, operators arrive and leave through the lift too, and its doors open
+as they step up; with one floor they use the entrance.
+
+**ONE ROOM** and **SPLIT** go by the lifts as well: the operators on screen walk into the
+lift, one project after the other, and the new room fills up wave by wave as each former
+floor's operators step out of its lift.
 
 Each floor can have its own theme: the small button on its row cycles through them, and
 the choice is remembered per project in this browser. A bunker floor for one project, a
-paddock for another.
+paddock for another. The whole page follows the floor on screen, the HUD included (its
+look and wording), and switches while the lift hides the view.
 
 With one project there is one floor and nothing changes. **ONE ROOM** puts everyone back in
 a single room (`?floors=0` too). `?floor=<project>` opens on that project's floor. An empty
@@ -157,10 +167,9 @@ floor closes after 20 seconds.
 
 ## Themes
 
-**THEME** in the top bar picks the page theme: the HUD's look and wording, and the theme of
-new floors. The page reloads, since the HUD is set up at load. `?theme=paddock` picks one
-directly; otherwise the last choice is remembered. A floor's own theme (above) switches
-without a reload.
+**THEME** in the top bar gives the floor on screen the next theme, and makes it the theme of
+new floors. `?theme=paddock` picks one directly; otherwise the last choice is remembered. A
+theme's HUD changes (words, styles) are undone when you go to a floor of another theme.
 
 * **BUNKER** (default): the command bunker above.
 * **PADDOCK**: a Grand Prix paddock in daylight, home of an invented team, the Scuderia
@@ -277,7 +286,7 @@ settings: `node scripts/test-hook.mjs [url]`. Debug a hook with `BUNKER_DEBUG=1`
 | **ALERT** / `A` | toggles DEFCON 1 / 5 |
 | **SIM** / `S` | simulator: spawn fake operators, force any state, AUTO-OPS random traffic. Simulated operators exist only in your browser. |
 | **EDIT** / `E` | map & pose editor (below) |
-| **THEME** | next page theme (bunker, paddock); the page reloads |
+| **THEME** | next theme (bunker, paddock) for the floor on screen, and for new floors |
 | **FLOORS** panel / `PgUp` `PgDn` | go to another floor; the button on a floor's row changes that floor's theme; **ONE ROOM** / **SPLIT** |
 
 ![DEFCON 1: red ambient light over the whole bunker, screens and holo-map turned red, beacons spinning](docs/screenshots/bunker-alert.png)

@@ -1,5 +1,5 @@
 import './style.css';
-import { installTheme, pickTheme, themeKit } from './themes/index.ts';
+import { applyUi, installTheme, pickTheme, themeKit } from './themes/index.ts';
 import { OPERATORS } from './art/palette.ts';
 import { Editor } from './editor.ts';
 import { Building, type Floor } from './floors.ts';
@@ -19,7 +19,9 @@ type ViewMode = 'iso' | 'flat';
 
 async function boot() {
   const params = new URLSearchParams(location.search);
-  const page = installTheme(await pickTheme());   // a theme other than the bunker is fetched here, on demand
+  // the theme picked last (a theme other than the bunker is fetched here, on demand); THEME = next theme for the
+  // floor on screen, and the default for new floors. The page then follows each floor's theme (bind below).
+  const page = installTheme(await pickTheme(), () => building.cycleTheme(building.current, true));
   // the building: one floor per project (floors.ts). ?floors=0 → one room, ?floor=<project> → start there
   const fp = params.get('floors');
   const building = new Building(await themeKit(page.id), { split: fp === '0' ? false : fp === '1' ? true : undefined, floor: params.get('floor') ?? undefined });
@@ -88,12 +90,131 @@ async function boot() {
     ({ flat: renderer, iso } = f.view());
     Object.assign(scene, { world, assets: f.kit.assets, ops: f.ops, themeId: f.theme.id, hover: undefined });
     document.body.dataset.floorTheme = f.theme.id;   // chatter.ts: lines that fit the floor
+    applyUi(f.theme);                                 // the whole page follows the floor (the lift hides the switch)
+    hud.renderDefcon();
+    hud.renderRoster(true);
+    if (scene.selected) hud.renderDrawerMeta();
     $('btn-view').hidden = !!f.theme.isoOnly;
     applyMode(f.theme.isoOnly ? 'iso' : pref);
     editor.retarget();
   };
   building.onSwitch = bind;
   building.bindPanel(() => store.agents);
+
+  // ─── the ride through the maps' lifts ─────────────────────────────────────────
+  // The camera glides to this floor's lift, its doors open and close, the view dims (inside the cab) while the
+  // indicator counts the floors, then the next floor shows framed on its lift: the doors open on the room and
+  // the camera pulls back to where it was on that floor. Floors not built yet, the flat view, maps without a lift
+  // and reduced motion use the doors on screen instead (lift.ts), which also cover the loading.
+  const tick = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  type Cam = { x: number; y: number; zoom: number };
+  async function glide(v: IsoRenderer, to: Cam, ms: number) {
+    const from = { ...v.cam }, t0 = performance.now();
+    for (;;) {
+      const k = Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      v.look(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e, from.zoom + (to.zoom - from.zoom) * e);
+      if (k >= 1) return;
+      await tick();
+    }
+  }
+  /** Holds a lift's doors open (1) or shut (0) until they get there. */
+  async function doors(w: World, id: string, v: 0 | 1) {
+    w.held.set(id, v);
+    const t0 = performance.now();
+    while (Math.abs((w.doors.get(id) ?? 0) - v) > 0.02 && performance.now() - t0 < 1500) await tick();
+  }
+  /** Camera framing a lift, a little closer than the usual view. */
+  const atLift = (v: IsoRenderer, l: { x: number; y: number }, zoom: number): Cam => {
+    const [x, y] = v.proj(l.x + 1, l.y + 1.6, 24);
+    return { x, y, zoom };
+  };
+  building.travel = (from, to) => {
+    const la = from.world.lift, lb = to.world.lift;
+    const viaIso = mode === 'iso' && (pref === 'iso' || !!to.theme.isoOnly);
+    if (!viaIso || !to.shown || !la || !lb || matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    return async (r) => {
+      const A = from.view().iso, B = to.view().iso;
+      const backA = { ...A.cam }, backB = { ...B.cam };
+      const zoom = Math.min(4, Math.max(3, A.cam.zoom + 1));
+      await glide(A, atLift(A, la, zoom), 450);
+      await doors(from.world, la.id, 1);
+      await wait(80);
+      await doors(from.world, la.id, 0);
+      await building.lift.ride({
+        ...r, cab: true,
+        work: async () => {
+          await r.work();                                   // the next floor is on screen (bind)
+          from.world.held.delete(la.id);
+          A.look(backA.x, backA.y, backA.zoom);             // as it was, for the next visit
+          const s = atLift(B, lb, zoom);
+          B.look(s.x, s.y, s.zoom);
+          to.world.doors.set(lb.id, 0);
+          to.world.held.set(lb.id, 0);
+        },
+      });
+      await doors(to.world, lb.id, 1);
+      await wait(150);
+      await Promise.all([glide(B, backB, 550), doors(to.world, lb.id, 0)]);
+      to.world.held.delete(lb.id);
+    };
+  };
+
+  // ─── one room ⇄ floors, by the lifts ─────────────────────────────────────────
+  // The operators on screen walk into the lift, one project after the other; the cab ride shows; the new room
+  // appears framed on its lift and its operators come out wave by wave, one project (one former floor) at a time.
+  const projectOf = (a: { repo?: string; project: string }) => a.repo ?? a.project;
+  building.regroup = () => {
+    const from = building.current, la = from.world.lift;
+    const viaIso = mode === 'iso' && (pref === 'iso' || !!from.theme.isoOnly);
+    if (!viaIso || !la || matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    return async (r) => {
+      const A = from.view().iso;
+      building.liftHold = true;                           // even a single room goes by its lift now
+      building.renderPanel();
+      await glide(A, atLift(A, la, Math.max(2, A.cam.zoom)), 450);
+      // 1. boarding, one project after the other
+      const waves = new Map<string, Operator[]>();
+      for (const op of from.ops.values()) if (!op.info.leaving) {
+        const k = projectOf(op.info);
+        waves.set(k, [...(waves.get(k) ?? []), op]);
+      }
+      for (const wave of waves.values()) {
+        for (const op of wave) { op.boarding = true; op.rush = 3; building.waiting.add(op.id); }
+        await wait(400);
+      }
+      const t0 = performance.now();
+      while ([...from.ops.values()].some((o) => o.boarding) && performance.now() - t0 < 3500) await tick();   // stragglers ride along unseen
+      // 2. the cab: the new arrangement is built behind the dim view, its floor framed on its lift
+      let C = from, back: Cam | undefined;
+      await building.lift.ride({
+        ...r, cab: true,
+        work: async () => {
+          await r.work();
+          C = building.current;
+          const v = C.view().iso, l = C.world.lift;
+          back = { ...v.cam };
+          if (l) { const s = atLift(v, l, Math.max(2, Math.min(3, v.cam.zoom))); v.look(s.x, s.y, s.zoom); }
+        },
+      });
+      // 3. arrivals, wave by wave (one per former floor)
+      const arrivals = new Map<string, string[]>();
+      for (const id of building.waiting) {
+        const a = store.agents.get(id);
+        if (!a) continue;
+        const k = projectOf(a);
+        arrivals.set(k, [...(arrivals.get(k) ?? []), id]);
+      }
+      for (const ids of arrivals.values()) {
+        for (const id of ids) { building.admit(id, store.agents, 2); await wait(150); }
+        await wait(450);
+      }
+      await wait(500);
+      if (back) await glide(C.view().iso, back, 700);
+      building.liftHold = false;
+      building.renderPanel();
+    };
+  };
 
   const pick = (e: MouseEvent) => {
     let best: Operator | undefined, bd = -1e9;
@@ -218,6 +339,7 @@ async function boot() {
   // ─── store → operator entities ────────────────────────────────────────────────
   const sync = () => {
     for (const [id, a] of store.agents) {
+      if (building.waiting.has(id)) continue;   // in a lift, or waiting for its wave (regroup below)
       const f = building.floorFor(a, store.agents);
       const op = f.ops.get(id);
       if (op) op.info = a;

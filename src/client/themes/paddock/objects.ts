@@ -926,6 +926,36 @@ const DOOR: IsoObjDef = {
   build(iso, f) { doorModel(f).iso(iso); },
 };
 
+// The lift between floors (floors.ts), in the motorhome facade: a lit cab, brushed doors with the teal stripe,
+// a navy lintel with gold up/down lamps. Same footprint and frames as the bunker's lift (art/objects.ts).
+function liftModel(f: number): Vox {
+  const v = new Vox(32, 16, 61, 0);
+  const s = Math.round((f / 5) * 12);
+  v.box(3, 0, 0, 26, 2, 46, (_x, _y, z) => (z >= 43 ? '!' + PD.goldL : z === 20 ? PD.steelL : z === 19 ? PD.steelD : z < 1 ? PD.carbon : PD.carbonL));
+  v.box(3, 2, 0, 26, 12, 1, PD.carbon);
+  v.box(0, 0, 0, 3, 16, 46, PD.steelL);
+  v.box(29, 0, 0, 3, 16, 46, PD.steelL);
+  v.box(0, 0, 46, 32, 16, 14, PD.navy);
+  for (let x = 9; x < 23; x++) for (let z = 49; z < 58; z++) v.set(x, 15, z, PD.ink);        // indicator panel
+  for (const [x, z] of [[13, 55], [12, 54], [13, 54], [14, 54]]) v.set(x, 15, z, '!' + PD.goldL);   // ▲
+  for (const [x, z] of [[17, 54], [18, 54], [19, 54], [18, 53]]) v.set(x, 15, z, PD.goldD);      // ▼
+  v.box(3, 14, 0, 26, 2, 1, PD.steelD);
+  const leaf = (x0: number, x1: number) => {
+    for (let x = Math.max(3, x0); x < Math.min(29, x1); x++) for (let z = 0; z < 44; z++) {
+      const edge = x === x0 || x === x1 - 1 || z === 43;
+      v.set(x, 13, z, edge ? PD.steelL : z >= 20 && z <= 22 ? PD.teal : z === 23 ? PD.navy : (x * 3 + z) % 11 < 2 ? PD.steelL : PD.steel);
+    }
+  };
+  leaf(3 - s, 16 - s);
+  leaf(16 + s, 29 + s);
+  return v;
+}
+const LIFT: IsoObjDef = {
+  H: 60, frames: 6, fps: 0, modes: 1,
+  glow: [{ x: 16, y: 15, z: 54, r: 10, color: PD.goldL, pulse: 1.2 }, { x: 16, y: 6, z: 30, r: 20, color: PD.goldL }],
+  build(iso, f) { liftModel(f).iso(iso); },
+};
+
 // ─── catalogue ──────────────────────────────────────────────────────────────────
 export const PADDOCK_OBJECTS: Record<string, ObjDef> = {
   // hospitality (IDLE)
@@ -945,8 +975,8 @@ export const PADDOCK_OBJECTS: Record<string, ObjDef> = {
   pdBanner, pdWallScreen, pdBigScreen,
 };
 
-/** Isometric builders (non-wall types), plus 'blastDoor': the motorhome entrance in the facade. */
-export const PADDOCK_ISO: Record<string, IsoObjDef> = { ...ISO, blastDoor: DOOR };
+/** Isometric builders (non-wall types), plus 'blastDoor': the motorhome entrance in the facade, and the lift. */
+export const PADDOCK_ISO: Record<string, IsoObjDef> = { ...ISO, blastDoor: DOOR, lift: LIFT };
 
 /** Particles per object and mode (smoke, sparks, steam). `emit(gx, gy, z, n, kind)` in tile units, z in px. */
 export function paddockEmit(
