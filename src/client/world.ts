@@ -3,6 +3,7 @@
 import type { AgentState } from '../shared/protocol.ts';
 import type { Assets } from './assets.ts';
 import type { Pose } from './art/operator.ts';
+import { DOOR_TYPES } from './art/objects.ts';
 
 export type Facing = 'up' | 'down' | 'left' | 'right';
 
@@ -50,6 +51,10 @@ export class World {
   walk: boolean[] = [];
   booked = new Map<string, string>(); // station id → agent id
   overflow = new Map<string, string>(); // "x,y" → agent id
+  /** How far each door-like object is open, 0…1 (blast doors, lifts): see updateDoors(). */
+  doors = new Map<string, number>();
+  /** Operators come and go through the lift (a building with several floors), not the entrance. */
+  viaLift = false;
 
   constructor(layout: Layout, assets: Assets) {
     this.layout = layout;
@@ -80,6 +85,33 @@ export class World {
     }
     // stations, spawn and patrol points are always reachable spots
     for (const s of L.stations) this.setWalk(s.x, s.y, this.kind[s.y]?.[s.x] !== 'wall');
+  }
+
+  /** Where operators come in and leave: the lift when viaLift and the map has one, else the entrance. */
+  get entry(): { x: number; y: number } {
+    if (this.viaLift) { const l = this.layout.objects.find((o) => o.type === 'lift'); if (l) return { x: l.x, y: l.y }; }
+    return this.layout.spawn;
+  }
+
+  /** The lift object of this map, if it has one. */
+  get lift() { return this.layout.objects.find((o) => o.type === 'lift'); }
+
+  /** Doors held open (1) or shut (0) by code, whoever is near: the floor-to-floor ride (main.ts). */
+  held = new Map<string, number>();
+
+  /** Opens a door while an operator is within 2.5 tiles of it, closes it after (unless held). */
+  updateDoors(ops: Iterable<{ x: number; y: number }>, dt: number): void {
+    const T = this.T, list = [...ops];
+    for (const o of this.layout.objects) {
+      if (!DOOR_TYPES.has(o.type)) continue;
+      const v = this.doors.get(o.id) ?? 0;
+      const hold = this.held.get(o.id);
+      if (hold !== undefined) { this.doors.set(o.id, Math.max(0, Math.min(1, v + Math.sign(hold - v) * dt * 4.5))); continue; }
+      const w = this.assets.objects[o.type]?.def.w ?? 2;
+      const cx = o.x * T + (w * T) / 2, cy = o.y * T + T;
+      const near = list.some((p) => Math.abs(p.x - cx) < T * 2.5 && Math.abs(p.y - cy) < T * 2.5);
+      this.doors.set(o.id, Math.max(0, Math.min(1, v + (near ? dt * 2 : -dt * 1.2))));
+    }
   }
 
   setWalk(x: number, y: number, v: boolean) {

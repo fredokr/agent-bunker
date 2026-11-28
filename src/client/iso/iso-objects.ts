@@ -61,6 +61,8 @@ function deskBase(iso: Iso, w: number) {
 }
 
 // ─── objects ────────────────────────────────────────────────────────────────────
+const LIFT_H = 60;   // the lift reaches the top of the tall walls (WALL_TALL, defined further down)
+
 const DEFS: Record<string, IsoObjDef> = {
   terminalDesk: {
     H: 36, frames: 4, fps: 6, modes: 3,
@@ -457,10 +459,68 @@ const DEFS: Record<string, IsoObjDef> = {
       post(29);
     },
   },
+
+  // the lift, in a gap of the north wall: as tall as the wall, a lit cab behind two sliding steel leaves
+  lift: {
+    H: LIFT_H, frames: 6, fps: 0, modes: 1,
+    glow: [{ x: 16, y: 15, z: 52, r: 12, color: P.amber, pulse: 1.2 }, { x: 16, y: 6, z: 30, r: 22, color: '#d8b070' }],
+    build(iso, f) {
+      const open = Math.round((f / 5) * 12);
+      const DOOR_H = 44;
+      // the cab: back wall with a handrail, a warm ceiling strip
+      iso.box(3, 0, 0, 26, 2, DOOR_H + 2, '#3a3322', {
+        left: tex(26, DOOR_H + 2, (g) => {
+          rect(g, 0, 0, 26, DOOR_H + 2, '#3d3626');
+          for (let x = 0; x < 26; x += 9) vline(g, x, 3, DOOR_H - 3, '#2e281b');
+          hline(g, 0, 18, 26, P.steelL); hline(g, 0, 19, 26, P.steelD);         // handrail
+          rect(g, 2, 0, 22, 3, '#f4dca0'); hline(g, 2, 3, 22, '#b89a5c');     // ceiling light
+        }),
+      });
+      iso.box(3, 2, 0, 26, 12, 1, '#2c2a22');                                 // cab floor
+      // jambs and lintel, flush with the wall
+      iso.box(0, 0, 0, 3, 16, DOOR_H + 2, P.steelD);
+      iso.box(29, 0, 0, 3, 16, DOOR_H + 2, P.steelD);
+      iso.box(0, 0, DOOR_H + 2, 32, 16, LIFT_H - DOOR_H - 2, P.wallFaceD, {
+        left: tex(32, LIFT_H - DOOR_H - 2, (g) => {
+          const h = LIFT_H - DOOR_H - 2;
+          rect(g, 0, 0, 32, h, P.wallFaceD); hline(g, 0, h - 1, 32, P.steelDD);
+          box(g, 9, h - 10, 14, 8, P.darker, P.steelD);                        // floor indicator
+          px(g, 13, h - 7, P.amber); px(g, 12, h - 6, P.amber); px(g, 13, h - 6, P.amber); px(g, 14, h - 6, P.amber);   // ▲
+          px(g, 17, h - 6, P.amberD); px(g, 18, h - 6, P.amberD); px(g, 19, h - 6, P.amberD); px(g, 18, h - 5, P.amberD); // ▼
+          text(g, 'LIFT', 9, 2, P.wallFaceL);
+        }),
+      });
+      iso.box(3, 14, 0, 26, 2, 1, P.hazA, { bevel: false });                   // threshold
+      // the two leaves slide into the jambs
+      const leaf = (x: number, w: number, slitRight: boolean) => {
+        if (w <= 0) return;
+        iso.box(x, 12, 0, w, 2, DOOR_H, P.steel, {
+          left: tex(w, DOOR_H, (g) => {
+            rect(g, 0, 0, w, DOOR_H, P.steel);
+            for (let y = 6; y < DOOR_H - 6; y += 7) hline(g, 0, y, w, P.steelD);   // ribs
+            vline(g, 0, 0, DOOR_H, P.steelL);
+            const sx = slitRight ? w - 3 : 1;                                       // window slit by the meeting edge
+            if (sx >= 0 && sx + 2 <= w) rect(g, sx, 10, 2, 14, '#f0d896');
+            for (let y = DOOR_H - 6; y < DOOR_H; y++) for (let k = 0; k < w; k++) if (((k + y) >> 1) % 2) px(g, k, y, P.hazA); else px(g, k, y, P.hazB);
+          }),
+        });
+      };
+      leaf(3, 13 - open, true);
+      leaf(16 + open, 13 - open, false);
+    },
+  },
 };
 
-/** A theme's isometric builders (themes/index.ts): new types, or a new look for one of these. */
-export function addIsoObjects(defs: Record<string, IsoObjDef>): void { Object.assign(DEFS, defs); }
+const BASE_DEFS = { ...DEFS };
+
+/**
+ * The isometric builders in use: the bunker's plus a theme's (new types, or a new look for one of these).
+ * themes/index.ts calls it before a theme's art is generated: each floor of the building can have its own theme.
+ */
+export function useIsoObjects(defs: Record<string, IsoObjDef> = {}): void {
+  for (const k of Object.keys(DEFS)) delete DEFS[k];
+  Object.assign(DEFS, BASE_DEFS, defs);
+}
 
 // ─── bunk & sleepers ────────────────────────────────────────────────────────────
 // The lower bed has its pillow at the south end: the upper bed hides the north half of

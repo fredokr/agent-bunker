@@ -130,10 +130,52 @@ Both views draw the same world: one `room-layout.json`, one state engine, one HU
 one editor. Moving a desk in one view moves it in the other. `?view=flat` or
 `?view=iso` forces a view; otherwise the last choice is remembered.
 
+## Floors
+
+With several projects at once, one room gets crowded. The bunker becomes a building: one
+floor per project (the repo, else the project folder), each with its own map, operators and
+camera. Sub-agents work on their lead's floor.
+
+The **FLOORS** panel shows the building as a stack, top floor first: each floor's number,
+project, a dot per operator in its state colour, and how many are waiting on you. Click a
+floor, or press `PgUp` / `PgDn`, to go there. Clicking an agent in the roster takes you to
+its floor. Every floor keeps running while you look at another one.
+
+![Floors: the FLOORS panel lists five projects as a stack, with a dot per operator; on screen, floor 4, where a lead briefs its crew at the holo-table](docs/screenshots/bunker-floors.png)
+
+Getting there takes the lift. Each map has one in its north wall (the end of the Terminal
+Bay in the bunker, the motorhome facade in the paddock): the camera glides to it, its doors
+open and close, the indicator counts the floors, and the next floor appears framed on its
+own lift as the doors open on the room. The first visit to a floor (its art is being built),
+a new theme and the flat view use doors that close over the whole map
+instead, so they double as the loading screen: blast doors in the bunker, garage shutters in
+the paddock.
+
+With several floors, operators arrive and leave through the lift too, and its doors open
+as they step up; with one floor they use the entrance.
+
+![The lift at the end of the Terminal Bay, doors open on its lit cab, an operator just stepped out](docs/screenshots/bunker-lift.png)
+
+**ONE ROOM** and **SPLIT** go by the lifts as well: the operators on screen walk into the
+lift, one project after the other, and the new room fills up wave by wave as each former
+floor's operators step out of its lift.
+
+Each floor can have its own theme: the small button on its row cycles through them, and
+the choice is remembered per project in this browser. A bunker floor for one project, a
+paddock for another. The whole page follows the floor on screen, the HUD included (its
+look and wording), and switches while the lift hides the view.
+
+![A paddock floor in a bunker building: the webshop floor in the paddock theme, the HUD in race-broadcast style, the other floors still bunker in the FLOORS panel](docs/screenshots/bunker-floors-paddock.png)
+
+With one project there is one floor and nothing changes. **ONE ROOM** puts everyone back in
+a single room (`?floors=0` too). `?floor=<project>` opens on that project's floor. An empty
+floor closes after 20 seconds.
+
 ## Themes
 
-**THEME** in the top bar cycles through the themes. The page reloads, since all the art is
-generated at load. `?theme=paddock` picks one directly; otherwise the last choice is remembered.
+**THEME** in the top bar gives the floor on screen the next theme, and makes it the theme of
+new floors. `?theme=paddock` picks one directly; otherwise the last choice is remembered. A
+theme's HUD changes (words, styles) are undone when you go to a floor of another theme.
 
 * **BUNKER** (default): the command bunker above.
 * **PADDOCK**: a Grand Prix paddock in daylight, home of an invented team, the Scuderia
@@ -250,7 +292,8 @@ settings: `node scripts/test-hook.mjs [url]`. Debug a hook with `BUNKER_DEBUG=1`
 | **ALERT** / `A` | toggles DEFCON 1 / 5 |
 | **SIM** / `S` | simulator: spawn fake operators, force any state, AUTO-OPS random traffic. Simulated operators exist only in your browser. |
 | **EDIT** / `E` | map & pose editor (below) |
-| **THEME** | next theme (bunker, paddock); the page reloads |
+| **THEME** | next theme (bunker, paddock) for the floor on screen, and for new floors |
+| **FLOORS** panel / `PgUp` `PgDn` | go to another floor; the button on a floor's row changes that floor's theme; **ONE ROOM** / **SPLIT** |
 
 ![DEFCON 1: red ambient light over the whole bunker, screens and holo-map turned red, beacons spinning](docs/screenshots/bunker-alert.png)
 
@@ -340,6 +383,8 @@ src/shared/claude-map.mjs  Claude Code hook/transcript → events, tool → stat
 src/client/art/*        procedural pixel art: operators, objects, tiles, palette, 3×5 font
 src/client/assets.ts    manifest loader (procedural or PNG), sheet blitting
 src/client/world.ts     floor plan, walkability, A*, station booking
+src/client/floors.ts    the building: one floor per project, floor themes, FLOORS panel
+src/client/lift.ts      the lift between floors (doors, indicator, loading)
 src/client/operators.ts operator movement & behaviour
 src/client/render.ts    y-sorted scene, particles, lighting, beacons, editor overlay
 src/client/hud.ts       roster, drawer, DEFCON, bubbles, simulator panel

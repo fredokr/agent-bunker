@@ -14,6 +14,7 @@ import type { Scene } from '../render.ts';
 import type { PlacedObject, Station, World } from '../world.ts';
 import type { OpPalette } from '../art/palette.ts';
 import { Iso, tex } from './isokit.ts';
+import { DOOR_TYPES } from '../art/objects.ts';
 import { buildBunkSheet, buildIsoObjects, buildWalls, SLEEP_HEAD, WALL_LOW, WALL_MID, WALL_TALL, type IsoSheet, type WallSprite } from './iso-objects.ts';
 import { theme, type Emit, type Proj } from '../themes/theme.ts';
 import { buildIsoOperatorSheet, IANCHOR, ICELL_H, ICELL_W, IHEAD, IPOSES, WALK_PX_PER_FRAME, isoRow, type IView } from './iso-operator.ts';
@@ -33,6 +34,9 @@ interface Static {
 interface Tube { gx: number; gy: number; z: number }
 interface Particle { gx: number; gy: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; color: string; grav: number }
 
+/** A theme's generated isometric sheets: built once, shared by every floor of that theme. */
+export interface IsoArt { sheets: Record<string, IsoSheet>; walls: Record<string, WallSprite>; opSheets: Map<string, HTMLCanvasElement> }
+
 export class IsoRenderer {
   world: World;
   assets: Assets;
@@ -50,29 +54,39 @@ export class IsoRenderer {
   statics: Static[] = [];
   decals: Static[] = [];                    // floor markings, drawn right after the floor
   private th = theme();
+  private pals = [...OPERATORS];            // this view's operator kits, taken when its theme's art is built
   private live = new Set(this.th.liveObjects);
   private alarmed = new Set(this.th.alarmObjects);
   private emitFn: Emit = (gx, gy, z, n, kind) => this.emit(gx, gy, z, n, kind);
   private projFn: Proj = (gx, gy, z) => this.proj(gx, gy, z);
   tubes: Tube[] = [];
   particles: Particle[] = [];
-  doorOpen = 0;
   cam = { x: 0, y: 0, zoom: 1 };
   pxW = 1;
   pxH = 1;
   bounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
-  constructor(world: World, assets: Assets, flatFloor: HTMLCanvasElement) {
+  /** `art`: sheets already generated for this theme by another floor's renderer (see art()), shared as is. */
+  constructor(world: World, assets: Assets, flatFloor: HTMLCanvasElement, art?: IsoArt) {
     this.world = world;
     this.assets = assets;
-    this.sheets = buildIsoObjects(assets.procedural.objects);
-    this.walls = this.th.walls?.() ?? buildWalls();
-    for (const p of OPERATORS) this.opSheets.set(p.id, this.th.isoOperator?.(p) ?? buildIsoOperatorSheet(p));
+    if (art) {
+      this.sheets = art.sheets;
+      this.walls = art.walls;
+      this.opSheets = art.opSheets;
+    } else {
+      this.sheets = buildIsoObjects(assets.procedural.objects);
+      this.walls = this.th.walls?.() ?? buildWalls();
+      for (const p of this.pals) this.opSheets.set(p.id, this.th.isoOperator?.(p) ?? buildIsoOperatorSheet(p));
+    }
     this.bakeFloor(flatFloor);
     this.rebuild();
     const { w, h } = world;
     this.bounds = { x0: -h * 16, y0: -WALL_TALL - 20, x1: w * 16, y1: (w + h) * 8 + SKIRT };
   }
+
+  /** The generated sheets, for the next floor of the same theme (they depend on the theme, not on the map). */
+  art(): IsoArt { return { sheets: this.sheets, walls: this.walls, opSheets: this.opSheets }; }
 
   // ─── projection ───────────────────────────────────────────────────────────────
   proj(gx: number, gy: number, z = 0): [number, number] {
@@ -124,6 +138,13 @@ export class IsoRenderer {
     const b = this.bounds;
     this.cam.x = Math.max(b.x0, Math.min(b.x1, this.cam.x - dxDev / this.cam.zoom));
     this.cam.y = Math.max(b.y0, Math.min(b.y1, this.cam.y - dyDev / this.cam.zoom));
+  }
+  /** Puts the camera at (x, y) in iso px with a whole-step zoom (camera moves of the floor-to-floor ride). */
+  look(x: number, y: number, zoom = this.cam.zoom) {
+    this.cam.x = x;
+    this.cam.y = y;
+    const z = Math.max(1, Math.min(8, Math.round(zoom)));
+    if (z !== this.cam.zoom) { this.cam.zoom = z; this.alloc(); }
   }
   /** Zoom by whole steps, keeping the point under the cursor fixed. */
   zoomAt(step: number, dx = this.pxW / 2, dy = this.pxH / 2) {
@@ -260,14 +281,12 @@ export class IsoRenderer {
       if (o?.type !== 'bunk') continue;
       const upper = op.sleepIn!.bunk === 'upper';
       const e = beds.get(o.id) ?? {};
-      e[upper ? 'upper' : 'lower'] = OPERATORS[op.info.variant % OPERATORS.length];
+      e[upper ? 'upper' : 'lower'] = this.pals[op.info.variant % this.pals.length];
       beds.set(o.id, e);
       sleepers.push({ op, o, upper });
     }
 
-    const sp = world.layout.spawn;
-    const near = [...s.ops.values()].some((o) => Math.abs(o.x - (sp.x * 16 + 16)) < 40 && Math.abs(o.y - (sp.y * 16 + 16)) < 40);
-    this.doorOpen = Math.max(0, Math.min(1, this.doorOpen + (near ? dt * 2 : -dt * 1.2)));
+    world.updateDoors(s.ops.values(), dt);   // entrance and lift open for operators near them
 
     // slot operators into the static order
     const slots = new Map<number, Operator[]>();
@@ -300,7 +319,7 @@ export class IsoRenderer {
       const bed = beds.get(o.id);
       const sh = bed ? this.bunkSheet(bed.lower, bed.upper) : it.sheet!;
       const mode = modeOf(o, sh);
-      const frame = o.type === 'blastDoor' ? Math.round(this.doorOpen * (sh.frames - 1)) : Math.floor(t * sh.fps + hashXY(o.x, o.y) * 7) % sh.frames;
+      const frame = DOOR_TYPES.has(o.type) ? Math.round((world.doors.get(o.id) ?? 0) * (sh.frames - 1)) : Math.floor(t * sh.fps + hashXY(o.x, o.y) * 7) % sh.frames;
       g.drawImage(sh.img, frame * sh.cw, mode * sh.ch, sh.cw, sh.ch, it.px, it.py, sh.cw, sh.ch);
       if (o.type === 'coffee' && Math.random() < dt * 1.5) this.emit(o.x + 0.45, o.y + 0.35, 26, 1, 'steam');
       if (o.type === 'generator' && Math.random() < dt * 3) this.emit(o.x + 0.5, o.y + 0.7, 32, 1, 'smoke');
@@ -368,7 +387,7 @@ export class IsoRenderer {
     const [X0, Y0] = this.proj((op.sx + fx * shift) / 16, (op.sy + 2 + fy * shift) / 16 - 0.5, lift);
     const [SX, SY] = this.opPos(op);
     const X = Math.round(X0), Y = Math.round(Y0);
-    const pal = OPERATORS[op.info.variant % OPERATORS.length];
+    const pal = this.pals[op.info.variant % this.pals.length];
     const sheet = this.opSheets.get(pal.id)!;
     const a = IPOSES[pose];
     const frame = pose === 'walk' ? Math.floor(op.walkDist / WALK_PX_PER_FRAME) % a.frames : Math.floor((t + op.phase) * a.fps) % a.frames;

@@ -50,10 +50,13 @@
         <div class="frame" id="frame">
           <canvas id="screen"></canvas>
           <div class="overlay" id="overlay"></div>
+          <div class="lift" id="lift" hidden aria-live="polite"><div class="door l"></div><div class="door r"></div><div class="lift-panel"><div class="lift-ind"><span class="lift-arrow"></span><b class="lift-no"></b></div><div class="lift-label"></div><div class="lift-note"></div><div class="lift-dots"><i></i><i></i><i></i></div></div></div>
           <div class="crt" aria-hidden="true"></div>
           <div class="vignette" aria-hidden="true"></div>
         </div>
         <div class="cam" id="cam"><button data-z="1" title="Zoom in (+)">+</button><span id="zoom-label">1×</span><button data-z="-1" title="Zoom out (−)">−</button><button data-z="0" title="Fit the whole bunker (F)">FIT</button></div>
+        <nav class="building" id="building" aria-label="Floors" hidden></nav>
+        <div class="floor-tag" id="floor-tag" hidden></div>
         <div id="boot" class="boot">INITIALISING BUNKER…</div>
 
         <aside class="drawer" id="drawer" hidden>
@@ -110,7 +113,7 @@
         </section>
       </section>
 
-      <div class="hint-keys"><kbd>V</kbd> view <kbd>N</kbd> notify <kbd>L</kbd> ledger <kbd>E</kbd> editor <kbd>S</kbd> sim <kbd>A</kbd> alert <kbd>Esc</kbd> close</div>
+      <div class="hint-keys"><kbd>V</kbd> view <kbd>PgUp</kbd><kbd>PgDn</kbd> floor <kbd>N</kbd> notify <kbd>L</kbd> ledger <kbd>E</kbd> editor <kbd>S</kbd> sim <kbd>A</kbd> alert <kbd>Esc</kbd> close</div>
     </main>
   </div>
   <script type="module" src="/src/client/main.ts"></script>

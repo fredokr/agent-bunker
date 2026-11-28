@@ -656,3 +656,16 @@ body[data-theme="paddock"] .gate-card button { border-radius: 2px; font: 700 14p
 @media (prefers-reduced-motion: reduce) {
   body[data-theme="paddock"] .vignette::after { animation: none !important; }
 }
+
+/* ─── lift between floors: garage shutters in the livery ───────────────────────────────────────────────── */
+body[data-theme="paddock"] .lift .door {
+  background:
+    repeating-linear-gradient(0deg, var(--pd-steel-l) 0 13px, var(--pd-steel) 13px 15px, var(--pd-steel-d) 15px 16px),
+    var(--pd-steel-l);
+}
+body[data-theme="paddock"] .lift .door::after { background: repeating-linear-gradient(45deg, var(--pd-teal) 0 8px, var(--pd-navy) 8px 16px); opacity: 1; }
+body[data-theme="paddock"] .lift-panel { background: var(--pd-panel); border: 0; border-left: 4px solid var(--pd-teal); box-shadow: 0 12px 40px rgba(0, 0, 0, .45); }
+body[data-theme="paddock"] .lift-ind { background: var(--pd-ink); border-color: var(--pd-rule); }
+body[data-theme="paddock"] .lift-arrow, body[data-theme="paddock"] .lift-no { color: var(--pd-gold); text-shadow: none; }
+body[data-theme="paddock"] .lift-label { font-family: var(--pd-font); color: var(--pd-white); }
+body[data-theme="paddock"] .lift-dots i { background: var(--pd-teal-l); }

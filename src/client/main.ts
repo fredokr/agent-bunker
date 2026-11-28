@@ -1,17 +1,17 @@
 import './style.css';
-import { installTheme, pickTheme } from './themes/index.ts';
-import { loadAssets, type SpriteManifest } from './assets.ts';
+import { applyUi, installTheme, pickTheme, themeKit } from './themes/index.ts';
 import { OPERATORS } from './art/palette.ts';
-import { Editor, loadLocalLayout } from './editor.ts';
+import { Editor } from './editor.ts';
+import { Building, type Floor } from './floors.ts';
 import { Hud } from './hud.ts';
 import { LedgerPanel } from './ledger.ts';
-import { IsoRenderer } from './iso/iso-render.ts';
+import type { IsoRenderer } from './iso/iso-render.ts';
 import { IHEAD } from './iso/iso-operator.ts';
 import { Operator } from './operators.ts';
-import { Renderer, type Scene } from './render.ts';
+import type { Renderer, Scene } from './render.ts';
 import { Simulator } from './sim.ts';
 import { Store, connect } from './store.ts';
-import { World, type Layout } from './world.ts';
+import type { World } from './world.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const VIEW_KEY = 'bunker.view';
@@ -19,27 +19,26 @@ type ViewMode = 'iso' | 'flat';
 
 async function boot() {
   const params = new URLSearchParams(location.search);
-  const th = installTheme(await pickTheme());   // a theme other than the bunker is fetched here, on demand
-  const [manifest, fileLayout] = await Promise.all([
-    fetch('/assets/sprites.json').then((r) => r.json() as Promise<SpriteManifest>),
-    fetch(`/assets/${th.layout ?? 'room-layout.json'}`).then((r) => r.json() as Promise<Layout>),
-  ]);
-  const layout = loadLocalLayout() ?? fileLayout;
-  const assets = await loadAssets(manifest);
-  const world = new World(layout, assets);
-  const renderer = new Renderer(world);
-  renderer.bakeFloor(world, assets);
-  const iso = new IsoRenderer(world, assets, renderer.floor);
+  // the theme picked last (a theme other than the bunker is fetched here, on demand); THEME = next theme for the
+  // floor on screen, and the default for new floors. The page then follows each floor's theme (bind below).
+  const page = installTheme(await pickTheme(), () => building.cycleTheme(building.current, true));
+  // the building: one floor per project (floors.ts). ?floors=0 → one room, ?floor=<project> → start there
+  const fp = params.get('floors');
+  const building = new Building(await themeKit(page.id), { split: fp === '0' ? false : fp === '1' ? true : undefined, floor: params.get('floor') ?? undefined });
+  // the floor on screen (bind() below switches them)
+  let floor: Floor = building.current;
+  let world: World = floor.world;
+  let { flat: renderer, iso }: { flat: Renderer; iso: IsoRenderer } = floor.view();
 
   // ?sheet=ops|objects|walls → contact sheet of the generated isometric art (art review)
   if (params.has('sheet')) return contactSheet(iso, params.get('sheet')!);
 
-  let mode: ViewMode = 'iso';
-  try { mode = (params.get('view') ?? localStorage.getItem(VIEW_KEY) ?? 'iso') === 'flat' ? 'flat' : 'iso'; } catch { /* storage blocked */ }
-  if (th.isoOnly) { mode = 'iso'; $('btn-view').hidden = true; }
+  // pref: the view picked with VIEW; mode: the one on screen (a floor whose theme is isometric only forces iso)
+  let pref: ViewMode = 'iso';
+  try { pref = (params.get('view') ?? localStorage.getItem(VIEW_KEY) ?? 'iso') === 'flat' ? 'flat' : 'iso'; } catch { /* storage blocked */ }
+  let mode: ViewMode = floor.theme.isoOnly ? 'iso' : pref;
 
-  const ops = new Map<string, Operator>();
-  const scene: Scene = { world, assets, ops, defcon: 5, editor: false };
+  const scene: Scene = { world, assets: floor.kit.assets, ops: floor.ops, themeId: floor.theme.id, defcon: 5, editor: false };
   const store = new Store();
   const sim = new Simulator(store);
 
@@ -48,6 +47,8 @@ async function boot() {
   const frame = $('frame');
 
   const select = (id?: string) => {
+    const f = id ? building.where.get(id) : undefined;
+    if (f) building.go(f);   // an agent on another floor: go there
     scene.selected = id;
     hud.openDrawer(id);
   };
@@ -78,21 +79,155 @@ async function boot() {
   };
   const ledger = new LedgerPanel();
   if (params.has('ledger')) ledger.toggle(true); // ?ledger → open the token ledger
-  const editor = new Editor(scene, ops, toWorld);
-  editor.onLayout = () => iso.rebuild();
+  const editor = new Editor(scene, toWorld);
+  // floors of one theme share its map: a change shows on all of them
+  editor.onLayout = () => { for (const f of building.floors) if (f.theme === floor.theme) f.relayout(); };
+
+  /** Puts floor f on screen (called by the building while the lift doors are shut: building its art is hidden). */
+  const bind = (f: Floor) => {
+    floor = f;
+    world = f.world;
+    ({ flat: renderer, iso } = f.view());
+    Object.assign(scene, { world, assets: f.kit.assets, ops: f.ops, themeId: f.theme.id, hover: undefined });
+    document.body.dataset.floorTheme = f.theme.id;   // chatter.ts: lines that fit the floor
+    applyUi(f.theme);                                 // the whole page follows the floor (the lift hides the switch)
+    hud.renderDefcon();
+    hud.renderRoster(true);
+    if (scene.selected) hud.renderDrawerMeta();
+    $('btn-view').hidden = !!f.theme.isoOnly;
+    applyMode(f.theme.isoOnly ? 'iso' : pref);
+    editor.retarget();
+  };
+  building.onSwitch = bind;
+  building.bindPanel(() => store.agents);
+
+  // ─── the ride through the maps' lifts ─────────────────────────────────────────
+  // The camera glides to this floor's lift, its doors open and close, the view dims (inside the cab) while the
+  // indicator counts the floors, then the next floor shows framed on its lift: the doors open on the room and
+  // the camera pulls back to where it was on that floor. Floors not built yet, the flat view, maps without a lift
+  // and reduced motion use the doors on screen instead (lift.ts), which also cover the loading.
+  const tick = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  type Cam = { x: number; y: number; zoom: number };
+  async function glide(v: IsoRenderer, to: Cam, ms: number) {
+    const from = { ...v.cam }, t0 = performance.now();
+    for (;;) {
+      const k = Math.min(1, (performance.now() - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      v.look(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e, from.zoom + (to.zoom - from.zoom) * e);
+      if (k >= 1) return;
+      await tick();
+    }
+  }
+  /** Holds a lift's doors open (1) or shut (0) until they get there. */
+  async function doors(w: World, id: string, v: 0 | 1) {
+    w.held.set(id, v);
+    const t0 = performance.now();
+    while (Math.abs((w.doors.get(id) ?? 0) - v) > 0.02 && performance.now() - t0 < 1500) await tick();
+  }
+  /** Camera framing a lift, a little closer than the usual view. */
+  const atLift = (v: IsoRenderer, l: { x: number; y: number }, zoom: number): Cam => {
+    const [x, y] = v.proj(l.x + 1, l.y + 1.6, 24);
+    return { x, y, zoom };
+  };
+  building.travel = (from, to) => {
+    const la = from.world.lift, lb = to.world.lift;
+    const viaIso = mode === 'iso' && (pref === 'iso' || !!to.theme.isoOnly);
+    if (!viaIso || !to.shown || !la || !lb || matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    return async (r) => {
+      const A = from.view().iso, B = to.view().iso;
+      const backA = { ...A.cam }, backB = { ...B.cam };
+      const zoom = Math.min(4, Math.max(3, A.cam.zoom + 1));
+      await glide(A, atLift(A, la, zoom), 450);
+      await doors(from.world, la.id, 1);
+      await wait(80);
+      await doors(from.world, la.id, 0);
+      await building.lift.ride({
+        ...r, cab: true,
+        work: async () => {
+          await r.work();                                   // the next floor is on screen (bind)
+          from.world.held.delete(la.id);
+          A.look(backA.x, backA.y, backA.zoom);             // as it was, for the next visit
+          const s = atLift(B, lb, zoom);
+          B.look(s.x, s.y, s.zoom);
+          to.world.doors.set(lb.id, 0);
+          to.world.held.set(lb.id, 0);
+        },
+      });
+      await doors(to.world, lb.id, 1);
+      await wait(150);
+      await Promise.all([glide(B, backB, 550), doors(to.world, lb.id, 0)]);
+      to.world.held.delete(lb.id);
+    };
+  };
+
+  // ─── one room ⇄ floors, by the lifts ─────────────────────────────────────────
+  // The operators on screen walk into the lift, one project after the other; the cab ride shows; the new room
+  // appears framed on its lift and its operators come out wave by wave, one project (one former floor) at a time.
+  const projectOf = (a: { repo?: string; project: string }) => a.repo ?? a.project;
+  building.regroup = () => {
+    const from = building.current, la = from.world.lift;
+    const viaIso = mode === 'iso' && (pref === 'iso' || !!from.theme.isoOnly);
+    if (!viaIso || !la || matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    return async (r) => {
+      const A = from.view().iso;
+      building.liftHold = true;                           // even a single room goes by its lift now
+      building.renderPanel();
+      await glide(A, atLift(A, la, Math.max(2, A.cam.zoom)), 450);
+      // 1. boarding, one project after the other
+      const waves = new Map<string, Operator[]>();
+      for (const op of from.ops.values()) if (!op.info.leaving) {
+        const k = projectOf(op.info);
+        waves.set(k, [...(waves.get(k) ?? []), op]);
+      }
+      for (const wave of waves.values()) {
+        for (const op of wave) { op.boarding = true; op.rush = 3; building.waiting.add(op.id); }
+        await wait(400);
+      }
+      const t0 = performance.now();
+      while ([...from.ops.values()].some((o) => o.boarding) && performance.now() - t0 < 3500) await tick();   // stragglers ride along unseen
+      // 2. the cab: the new arrangement is built behind the dim view, its floor framed on its lift
+      let C = from, back: Cam | undefined;
+      await building.lift.ride({
+        ...r, cab: true,
+        work: async () => {
+          await r.work();
+          C = building.current;
+          const v = C.view().iso, l = C.world.lift;
+          back = { ...v.cam };
+          if (l) { const s = atLift(v, l, Math.max(2, Math.min(3, v.cam.zoom))); v.look(s.x, s.y, s.zoom); }
+        },
+      });
+      // 3. arrivals, wave by wave (one per former floor)
+      const arrivals = new Map<string, string[]>();
+      for (const id of building.waiting) {
+        const a = store.agents.get(id);
+        if (!a) continue;
+        const k = projectOf(a);
+        arrivals.set(k, [...(arrivals.get(k) ?? []), id]);
+      }
+      for (const ids of arrivals.values()) {
+        for (const id of ids) { building.admit(id, store.agents, 2); await wait(150); }
+        await wait(450);
+      }
+      await wait(500);
+      if (back) await glide(C.view().iso, back, 700);
+      building.liftHold = false;
+      building.renderPanel();
+    };
+  };
 
   const pick = (e: MouseEvent) => {
     let best: Operator | undefined, bd = -1e9;
     if (mode === 'flat') {
       const { x, y } = toWorld(e);
-      for (const op of ops.values()) {
+      for (const op of floor.ops.values()) {
         if (x < op.sx - 8 || x > op.sx + 8 || y < op.sy - 26 || y > op.sy + 2) continue;
         if (op.sy > bd) { bd = op.sy; best = op; }
       }
     } else {
       const { dx, dy } = dev(e);
       const X = dx / iso.cam.zoom + iso.left, Y = dy / iso.cam.zoom + iso.top;
-      for (const op of ops.values()) {
+      for (const op of floor.ops.values()) {
         const [ox, oy] = iso.opPos(op);
         if (X < ox - 13 || X > ox + 13 || Y < oy - IHEAD - 2 || Y > oy + 4) continue;
         if (oy > bd) { bd = oy; best = op; }
@@ -163,12 +298,16 @@ async function boot() {
     if (b.dataset.z === '0') iso.fit(); else iso.zoomAt(Number(b.dataset.z));
   };
 
-  const setMode = (m: ViewMode) => {
+  function applyMode(m: ViewMode) {
     mode = m;
-    try { localStorage.setItem(VIEW_KEY, m); } catch { /* storage blocked */ }
     document.body.dataset.view = m;
     $('btn-view').textContent = m === 'iso' ? 'VIEW: ISO' : 'VIEW: FLAT';
     resize();
+  }
+  const setMode = (m: ViewMode) => {
+    pref = m;
+    try { localStorage.setItem(VIEW_KEY, m); } catch { /* storage blocked */ }
+    applyMode(floor.theme.isoOnly ? 'iso' : m);
   };
   $('btn-view').onclick = () => setMode(mode === 'iso' ? 'flat' : 'iso');
 
@@ -178,7 +317,8 @@ async function boot() {
     if (k === 'e') $('btn-edit').click();
     else if (k === 's') $('btn-sim').click();
     else if (k === 'a') $('btn-alert').click();
-    else if (k === 'v' && !th.isoOnly) $('btn-view').click();
+    else if (k === 'v' && !floor.theme.isoOnly) $('btn-view').click();
+    else if (k === 'pageup' || k === 'pagedown') { building.step(k === 'pageup' ? 1 : -1); e.preventDefault(); }
     else if (k === 'n') $('btn-notify').click();
     else if (k === 'l') $('btn-ledger').click();
     else if (k === 'escape') select(undefined);
@@ -199,15 +339,17 @@ async function boot() {
   // ─── store → operator entities ────────────────────────────────────────────────
   const sync = () => {
     for (const [id, a] of store.agents) {
-      const op = ops.get(id);
+      if (building.waiting.has(id)) continue;   // in a lift, or waiting for its wave (regroup below)
+      const f = building.floorFor(a, store.agents);
+      const op = f.ops.get(id);
       if (op) op.info = a;
-      else ops.set(id, new Operator(a, world, store.instant.delete(id)));
+      else f.ops.set(id, new Operator(a, f.world, store.instant.delete(id)));
     }
-    for (const [id, op] of ops) {
-      const a = store.agents.get(id);
-      if (!a && !op.info.leaving) op.info = { ...op.info, leaving: true }; // removed → walk out
+    for (const f of building.floors) for (const [id, op] of f.ops) {
+      if (!store.agents.has(id) && !op.info.leaving) op.info = { ...op.info, leaving: true }; // removed → walk out
     }
     hud.renderRoster();
+    building.renderPanel();
     if (scene.selected && !store.agents.has(scene.selected)) select(undefined);
     else if (scene.selected) hud.renderDrawerMeta();
   };
@@ -258,34 +400,34 @@ async function boot() {
     sg.imageSmoothingEnabled = false;
   }
   new ResizeObserver(resize).observe($('viewport'));
-  setMode(mode);
+  $('btn-view').hidden = !!floor.theme.isoOnly;
+  document.body.dataset.floorTheme = floor.theme.id;
+  applyMode(mode);
+  building.renderPanel();
   // ?zoom=3&at=31,15 → start zoomed on a tile (handy for sharing a spot)
   if (params.has('zoom')) iso.zoomAt(Number(params.get('zoom')) - iso.cam.zoom);
   if (params.has('at')) { const [gx, gy] = params.get('at')!.split(',').map(Number); const [X, Y] = iso.proj(gx, gy); iso.cam.x = X; iso.cam.y = Y; }
 
   // console access for debugging: __bunker.iso.cam, __bunker.ops …
-  (window as unknown as Record<string, unknown>).__bunker = { iso, ops, scene, world, store, sim };
+  (window as unknown as Record<string, unknown>).__bunker = { get iso() { return iso; }, get world() { return world; }, building, scene, store, sim };
 
   let last = performance.now();
   const loop = (nowMs: number) => {
     const dt = Math.min(0.1, (nowMs - last) / 1000);
     last = nowMs;
     const t = nowMs / 1000;
-    for (const [id, op] of ops) {
-      op.update(dt, t, world, ops);
-      if (op.gone) { ops.delete(id); world.release(id); }
-    }
+    building.update(dt, t, nowMs);   // every floor's operators move, the one on screen is drawn
     scene.defcon = hud.effectiveDefcon();
     sg.imageSmoothingEnabled = false;
     if (mode === 'flat') {
       renderer.frame(scene, t, dt);
       sg.drawImage(renderer.base, 0, 0, screen.width, screen.height);
-      hud.updateBubbles(ops, (op) => [op.sx / renderer.W, (op.sy - 27) / renderer.H], scene.hover);
+      hud.updateBubbles(floor.ops, (op) => [op.sx / renderer.W, (op.sy - 27) / renderer.H], scene.hover);
     } else {
       iso.frame(scene, t, dt);
       const z = iso.cam.zoom;
       sg.drawImage(iso.view, 0, 0, iso.view.width * z, iso.view.height * z);
-      hud.updateBubbles(ops, (op) => { const [X, Y] = iso.opPos(op); return iso.frac(X, Y - IHEAD - 8); }, scene.hover);
+      hud.updateBubbles(floor.ops, (op) => { const [X, Y] = iso.opPos(op); return iso.frac(X, Y - IHEAD - 8); }, scene.hover);
       $('zoom-label').textContent = `${z}×`;
     }
     editor.drawPreview(t);

@@ -54,7 +54,7 @@ const EN: PaddockWords = {
     '<p>Or press <kbd>S</kbd> to send out a simulated driver.</p>',
   boot: 'ON THE GRID…',
   cam: ['Zoom in (+)', 'Zoom out (−)', 'See the whole paddock (F)'],
-  keys: '<kbd>N</kbd> notify <kbd>L</kbd> ledger <kbd>E</kbd> editor <kbd>S</kbd> sim <kbd>A</kbd> red flag <kbd>Esc</kbd> close',
+  keys: '<kbd>PgUp</kbd><kbd>PgDn</kbd> floor <kbd>N</kbd> notify <kbd>L</kbd> ledger <kbd>E</kbd> editor <kbd>S</kbd> sim <kbd>A</kbd> red flag <kbd>Esc</kbd> close',
   titles: {
     'btn-notify': 'Desktop notification + a short tone when a driver needs you or finishes (N). Only this browser.',
     'btn-alert': 'Wave the red flag, or back to green (A)',
@@ -101,13 +101,48 @@ function tr(s: string): string | undefined {
   return s.replace(k, () => done);
 }
 
+// ─── the undo journal: the HUD follows the floor on screen, so the paddock must be able to step back ──────
+// Every change below goes through these helpers, which note what was there before. removePaddockHud() puts it all
+// back (only where the HUD has not rewritten the node since) and stops the observers.
+const undo: (() => void)[] = [];
+const texts = new Map<Node, [before: string | null, wrote: string]>();
+
+/** Rewrites a text node, noting its first value. */
+function put(n: Node, v: string) {
+  const prev = texts.get(n);
+  texts.set(n, [prev ? prev[0] : n.nodeValue, v]);
+  n.nodeValue = v;
+}
+
+/** Sets an element property or attribute, noting the first value (restored if nothing changed it since). */
+let noted = new WeakMap<Element, Set<string>>();   // what has a restore noted already (reset by removePaddockHud)
+function prop(el: Element, key: 'title' | 'textContent' | 'innerHTML', v: string) {
+  const o = el as unknown as Record<string, string>;
+  const keys = noted.get(el) ?? noted.set(el, new Set()).get(el)!;
+  const first = !keys.has(key), before = o[key];
+  o[key] = v;
+  if (!first) return;
+  keys.add(key);
+  const wrote = o[key];   // as the browser serialises it
+  undo.push(() => { if (o[key] === wrote) o[key] = before; });
+}
+function attr(el: Element, name: string, v: string) {
+  const keys = noted.get(el) ?? noted.set(el, new Set()).get(el)!;
+  if (!keys.has(`@${name}`)) {
+    keys.add(`@${name}`);
+    const before = el.getAttribute(name);
+    undo.push(() => { if (before === null) el.removeAttribute(name); else el.setAttribute(name, before); });
+  }
+  el.setAttribute(name, v);
+}
+
 /** Rewrites the text nodes directly inside an element. */
 function trOwn(el: Element | null) {
   if (!el) return;
   for (let n = el.firstChild; n; n = n.nextSibling) {
     if (n.nodeType !== 3) continue;
     const to = tr(n.nodeValue ?? '');
-    if (to !== undefined) n.nodeValue = to;
+    if (to !== undefined) put(n, to);
   }
 }
 
@@ -116,11 +151,11 @@ function trTree(root: Element, skip: string) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.nodeType === 1 && (n as Element).matches(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
-  const texts: Text[] = [];
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.nodeType === 3) texts.push(n as Text);
-  for (const t of texts) {
+  const list: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.nodeType === 3) list.push(n as Text);
+  for (const t of list) {
     const to = tr(t.nodeValue ?? '');
-    if (to !== undefined) t.nodeValue = to;
+    if (to !== undefined) put(t, to);
   }
 }
 
@@ -128,21 +163,22 @@ function trTree(root: Element, skip: string) {
 function watch(el: Node | null, fn: () => void) {
   if (!el) return;
   fn();
-  new MutationObserver(fn).observe(el, { childList: true, characterData: true, subtree: true });
+  const ob = new MutationObserver(fn);
+  ob.observe(el, { childList: true, characterData: true, subtree: true });
+  undo.push(() => ob.disconnect());
 }
 
 const byId = (id: string) => document.getElementById(id);
 
 function setText(sel: string, text: string) {
   const el = document.querySelector(sel);
-  if (el) el.textContent = text;
+  if (el) prop(el, 'textContent', text);
 }
 
 /** Replaces the first text node of an element (a heading followed by a counter, for instance). */
 function setLead(sel: string, text: string) {
-  const el = document.querySelector(sel);
-  const n = el?.firstChild;
-  if (n && n.nodeType === 3) n.nodeValue = text;
+  const n = document.querySelector(sel)?.firstChild;
+  if (n && n.nodeType === 3) put(n, text);
 }
 
 // ─── flags ─────────────────────────────────────────────────────────────────────
@@ -153,10 +189,12 @@ function decorateLevels() {
     if (b.classList.contains('pd-flag')) continue;
     const f = W.flags[b.dataset.l ?? ''];
     if (!f) continue;
-    b.classList.add('pd-flag', `pd-flag-${b.dataset.l}`);
-    b.title = f.title;
-    b.setAttribute('aria-label', f.title);
-    b.innerHTML = `<span class="pd-sw">${f.mark}</span>`;
+    const cls = [`pd-flag`, `pd-flag-${b.dataset.l}`];
+    b.classList.add(...cls);
+    undo.push(() => b.classList.remove(...cls));
+    prop(b, 'title', f.title);
+    attr(b, 'aria-label', f.title);
+    prop(b, 'innerHTML', `<span class="pd-sw">${f.mark}</span>`);
   }
   showFlag();
 }
@@ -168,7 +206,7 @@ function showFlag() {
   const name = document.querySelector<HTMLElement>('.pd-flag-name');
   if (name && name.textContent !== f.name) name.textContent = f.name;
   const label = document.querySelector<HTMLElement>('.dlabel');
-  if (label) label.title = f.title;
+  if (label) prop(label, 'title', f.title);
   for (const b of Array.from(document.querySelectorAll<HTMLElement>('#defcon-levels button[data-l]'))) {
     b.classList.toggle('pd-eff', b.dataset.l === lv);
   }
@@ -179,7 +217,7 @@ function roster() {
   const list = byId('roster-list');
   if (!list) return;
   for (const li of Array.from(list.querySelectorAll('li.squad > span, li.squad > i, li.clash'))) trOwn(li);
-  if (W.clash) for (const li of Array.from(list.querySelectorAll<HTMLElement>('li.clash'))) if (li.title !== W.clash) li.title = W.clash;
+  if (W.clash) for (const li of Array.from(list.querySelectorAll<HTMLElement>('li.clash'))) if (li.title !== W.clash) prop(li, 'title', W.clash);
 }
 
 function comms() {
@@ -196,10 +234,11 @@ function drawer() {
     const key = (dt.textContent ?? '').trim();
     const meta = W.meta?.[key];
     if (!meta || meta[0] === key) continue;
-    dt.textContent = meta[0];
+    const n = dt.firstChild;
+    if (n && n.nodeType === 3) put(n, meta[0]); else dt.textContent = meta[0];
     const dd = dt.nextElementSibling;
     const v = dd?.textContent ?? '';
-    if (dd && meta[1]) { const to = meta[1](v); if (to !== v) dd.textContent = to; }
+    if (dd && meta[1]) { const to = meta[1](v); if (to !== v) { const m = dd.firstChild; if (m && m.nodeType === 3) put(m, to); else dd.textContent = to; } }
   }
   trTree(d, '#drawer-title, #drawer-thought, #drawer-log, #drawer-meta, .nm');
   // the big race number of the card: the digits at the end of the call sign (NOMAD-4 → 4)
@@ -208,27 +247,30 @@ function drawer() {
   const num = /(\d+)\s*$/.exec(call);
   if (head) {
     const want = num ? num[1] : '';
-    if ((head.getAttribute('data-num') ?? '') !== want) head.setAttribute('data-num', want);
+    if ((head.getAttribute('data-num') ?? '') !== want) attr(head, 'data-num', want);
   }
 }
 
 export function applyPaddockHud(): void {
   W = pickWords();
+  const labels = { ...STATE_LABEL };
+  undo.push(() => Object.assign(STATE_LABEL, labels));
   Object.assign(STATE_LABEL, W.states);
   const body = document.body;
   // texts that hud.css draws with ::before (CSS only paints them)
   body.style.setProperty('--pd-radio', W.radio);
   body.style.setProperty('--pd-orders', W.orders);
   body.style.setProperty('--pd-ctx', W.ctx);
+  undo.push(() => { for (const p of ['--pd-radio', '--pd-orders', '--pd-ctx']) body.style.removeProperty(p); });
 
   // fixed texts and tooltips of the pack
   for (const sel in W.texts ?? {}) setText(sel, W.texts![sel]);
-  for (const sel in W.html ?? {}) { const el = document.querySelector(sel); if (el) el.innerHTML = W.html![sel]; }
-  for (const id in W.titles ?? {}) { const el = byId(id); if (el) el.title = W.titles![id]; }
+  for (const sel in W.html ?? {}) { const el = document.querySelector(sel); if (el) prop(el, 'innerHTML', W.html![sel]); }
+  for (const id in W.titles ?? {}) { const el = byId(id); if (el) prop(el, 'title', W.titles![id]); }
 
   // DEFCON switch → race flags; its label → "FLAG · AUTO" over the name of the flag that is out
   const defcon = document.querySelector<HTMLElement>('.defcon');
-  if (defcon) defcon.title = W.flagsHelp;
+  if (defcon) prop(defcon, 'title', W.flagsHelp);
   const dlabel = document.querySelector('.dlabel');
   if (dlabel && !dlabel.querySelector('.pd-flag-name')) {
     const first = dlabel.firstChild;
@@ -237,13 +279,20 @@ export function applyPaddockHud(): void {
       span.className = 'pd-dl';
       span.textContent = W.flagLabel;
       dlabel.replaceChild(span, first);
+      undo.push(() => { if (span.parentNode === dlabel) dlabel.replaceChild(first, span); });
     }
     const name = document.createElement('em');
     name.className = 'pd-flag-name';
     dlabel.appendChild(name);
+    undo.push(() => name.remove());
   }
   watch(byId('defcon-levels'), decorateLevels);
-  new MutationObserver(showFlag).observe(body, { attributes: true, attributeFilter: ['data-defcon'] });
+  const flagOb = new MutationObserver(showFlag);
+  flagOb.observe(body, { attributes: true, attributeFilter: ['data-defcon'] });
+  undo.push(() => {
+    flagOb.disconnect();
+    for (const b of Array.from(document.querySelectorAll('#defcon-levels button'))) b.classList.remove('pd-eff');
+  });
   showFlag();
   for (const id of ['conn', 'defcon-note', 'btn-alert', 'btn-notify', 'btn-theme']) { const el = byId(id); watch(el, () => trOwn(el)); }
 
@@ -251,7 +300,7 @@ export function applyPaddockHud(): void {
   setLead('.roster > h2', W.standings);
   setLead('#comms h2', W.teamRadio);
   const empty = byId('roster-empty');
-  if (empty) empty.innerHTML = W.noDriver;
+  if (empty) prop(empty, 'innerHTML', W.noDriver);
   watch(byId('roster-list'), roster);
   watch(byId('comms'), comms);
 
@@ -269,11 +318,23 @@ export function applyPaddockHud(): void {
   // camera, start-up screen, keyboard hints
   const cam = byId('cam');
   if (cam) {
-    Array.from(cam.querySelectorAll<HTMLElement>('button')).forEach((b, i) => { if (W.cam[i]) b.title = W.cam[i]; });
+    Array.from(cam.querySelectorAll<HTMLElement>('button')).forEach((b, i) => { if (W.cam[i]) prop(b, 'title', W.cam[i]); });
     const fit = cam.querySelector<HTMLElement>('[data-z="0"]');
-    if (fit && W.camFit) fit.textContent = W.camFit;
+    if (fit && W.camFit) prop(fit, 'textContent', W.camFit);
   }
-  setText('#boot', W.boot);
+  const boot = byId('boot');
+  if (boot) boot.textContent = W.boot;
   const keys = document.querySelector('.hint-keys');
-  if (keys && W.keys) keys.innerHTML = W.keys;
+  if (keys && W.keys) prop(keys, 'innerHTML', W.keys);
+}
+
+/**
+ * Takes the paddock's wording off the page (Theme.unshell): the floor on screen is another theme now. Observers
+ * stop first, then every noted change is put back, newest first; text the HUD rewrote since is left as it is.
+ */
+export function removePaddockHud(): void {
+  for (const f of undo.splice(0).reverse()) f();
+  for (const [n, [before, wrote]] of texts) if (n.nodeValue === wrote) n.nodeValue = before;
+  texts.clear();
+  noted = new WeakMap();
 }

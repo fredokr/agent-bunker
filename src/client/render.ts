@@ -2,6 +2,7 @@
 // Everything is drawn at native resolution (640×384) and scaled up by whole pixels.
 
 import { theme } from './themes/theme.ts';
+import { DOOR_TYPES } from './art/objects.ts';
 import { drawObjectFrame, drawOperatorFrame, type Assets } from './assets.ts';
 import { canvas, hashXY, text, textWidth, type G } from './art/pixel.ts';
 import { OPERATORS, P, STATE_COLOR, type OpPalette } from './art/palette.ts';
@@ -10,10 +11,13 @@ import type { PlacedObject, World } from './world.ts';
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; g: number }
 
+/** What is on screen: the current floor (floors.ts), plus selection, alarm level and editor state. */
 export interface Scene {
   world: World;
   assets: Assets;
   ops: Map<string, Operator>;
+  /** Theme of the floor on screen (its map edits are saved under it). */
+  themeId: string;
   selected?: string;
   hover?: string;
   defcon: number; // 5 calm … 1 maximum alarm (effective)
@@ -30,8 +34,9 @@ export class Renderer {
   lg: G;
   floor!: HTMLCanvasElement;
   particles: Particle[] = [];
-  doorOpen = 0;
   emitAcc = 0;
+  private pals = [...OPERATORS];   // this view's operator kits, taken when its theme's art is built
+  private th = theme();
 
   constructor(world: World) {
     this.W = world.w * world.T;
@@ -75,11 +80,11 @@ export class Renderer {
     }
     // zone stencils
     for (const z of world.layout.zones) {
-      const s = theme().zoneName?.(z.name) ?? z.name;
+      const s = this.th.zoneName?.(z.name) ?? z.name;
       const w = textWidth(s);
       const x = z.x * T + Math.floor((z.w * T - w) / 2);
       const y = (z.y + z.h) * T - 9;
-      const zl = theme().zoneLabel;
+      const zl = this.th.zoneLabel;
       g.globalAlpha = zl?.alpha ?? 0.42;
       text(g, s, x, y, zl?.color ?? '#c8c0a0');
       g.globalAlpha = 1;
@@ -114,10 +119,8 @@ export class Renderer {
       if (mode === 2) errorAt.push(o);
     }
 
-    // blast door opens when someone is near it
-    const sp = world.layout.spawn;
-    const near = [...s.ops.values()].some((o) => Math.abs(o.x - (sp.x * T + T)) < T * 2.5 && Math.abs(o.y - (sp.y * T + T)) < T * 2.5);
-    this.doorOpen = Math.max(0, Math.min(1, this.doorOpen + (near ? dt * 2 : -dt * 1.2)));
+    // doors (entrance, lift) open when someone is near them
+    world.updateDoors(s.ops.values(), dt);
 
     // sleepers: top-down only the top bed shows, so the upper sleeper wins
     const beds = new Map<string, { op: Operator; upper: boolean }>();
@@ -138,12 +141,12 @@ export class Renderer {
       const d = sheet.def;
       let mode = using.get(o.id) ?? 0;
       if (alarm && d.modes === 3 && (o.type === 'wallScreen' || o.type === 'holoTable' || o.type === 'radarConsole' || o.type === 'briefingTable')) mode = 2;
-      const frame = o.type === 'blastDoor' ? Math.round(this.doorOpen * (d.frames - 1)) : Math.floor(t * d.fps + hashXY(o.x, o.y) * 7) % d.frames;
+      const frame = DOOR_TYPES.has(o.type) ? Math.round((world.doors.get(o.id) ?? 0) * (d.frames - 1)) : Math.floor(t * d.fps + hashXY(o.x, o.y) * 7) % d.frames;
       const ySort = d.wall ? -1 : (o.y + d.h) * T - 1;
       const bed = beds.get(o.id);
       list.push({ y: ySort, draw: () => {
         drawObjectFrame(g, sheet, frame, mode, o.x, o.y, T);
-        if (bed) flatSleeper(g, OPERATORS[bed.op.info.variant % OPERATORS.length], o.x * T, o.y * T - d.top, Math.floor(t * 0.9 + hashXY(o.x, o.y) * 7) % 4);
+        if (bed) flatSleeper(g, this.pals[bed.op.info.variant % this.pals.length], o.x * T, o.y * T - d.top, Math.floor(t * 0.9 + hashXY(o.x, o.y) * 7) % 4);
       } });
       // emitters
       if (o.type === 'coffee' && Math.random() < dt * 1.5) this.emit(o.x * T + 8, o.y * T - 4, 1, 'steam');

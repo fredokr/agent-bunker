@@ -396,3 +396,80 @@ body[data-view="iso"] .cam { display: flex; }
 .cam button:hover { color: var(--strong); background: var(--line); }
 .cam span { min-width: 30px; text-align: center; font: 16px/1 var(--pix); color: var(--muted); border-right: 1px solid var(--line); align-self: stretch; display: grid; place-items: center; }
 @media (max-width: 860px) { body[data-view="iso"] .viewport { height: 70vh; } }
+
+/* ─── building: the floors as a stack, top floor first (floors.ts) ─────────── */
+.building {
+  position: absolute; left: 14px; top: 14px; z-index: 4; width: 232px; max-height: calc(100% - 90px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line2); font: 12px var(--mono);
+}
+body[data-view="iso"] .building { top: 50px; }
+.building header { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 9px; border-bottom: 1px solid var(--line); }
+.building header b { font: 700 11px var(--head); letter-spacing: .26em; color: var(--muted); }
+.building header span { font: 15px/1 var(--pix); color: var(--strong); flex: 1; }
+.building button { background: none; border: 1px solid var(--line2); color: var(--muted); cursor: pointer; font: 700 9.5px var(--head); letter-spacing: .14em; padding: 1px 5px; }
+.building button:hover { color: var(--strong); border-color: var(--accent); }
+.building ol { list-style: none; margin: 0; padding: 0; }
+.building li {
+  display: grid; grid-template-columns: 22px 1fr auto auto; grid-template-rows: auto auto; align-items: center; column-gap: 6px;
+  padding: 5px 6px 5px 0; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; cursor: pointer;
+}
+.building li:last-child { border-bottom: 0; }
+.building li:hover { background: rgba(143, 217, 160, .06); }
+.building li.cur { border-left-color: var(--accent); background: rgba(143, 217, 160, .1); }
+.building .no { grid-row: span 2; text-align: center; font: 20px/1 var(--pix); color: var(--dim); }
+.building li.cur .no { color: var(--accent); }
+.building .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--strong); }
+.building .dots { grid-column: 2 / span 3; grid-row: 2; display: flex; flex-wrap: wrap; gap: 3px; align-items: center; min-height: 8px; }
+.building .dots i { width: 7px; height: 7px; background: var(--c); box-shadow: 0 0 4px var(--c); }
+.building .dots small { font-size: 10px; color: var(--muted); }
+.building em { font: 700 10px var(--head); font-style: normal; color: #1b1206; background: var(--amber); padding: 0 5px; min-width: 16px; text-align: center; }
+.building .th { font-size: 9px; padding: 0 4px; }
+.floor-tag {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3; pointer-events: none;
+  padding: 3px 12px; background: var(--panel); border: 1px solid var(--line2);
+  font: 700 12px var(--head); letter-spacing: .28em; color: var(--strong); text-transform: uppercase; white-space: nowrap;
+}
+/* ─── lift: doors shut over the map while the building changes floor (lift.ts) ─── */
+.lift { position: absolute; inset: 0; z-index: 2; overflow: hidden; cursor: progress; }
+body.riding .floor-tag { visibility: hidden; }
+/* inside the cab (a ride through the map's lift): no doors, the view dims around the indicator */
+.lift.cab .door { display: none; }
+.lift.cab { background: rgba(4, 6, 5, 0); transition: background .22s; }
+.lift.cab.shut { background: rgba(4, 6, 5, .93); }
+.lift.cab.open { background: rgba(4, 6, 5, 0); transition-duration: .3s; }
+body[data-theme="paddock"] .lift.cab.shut { background: rgba(7, 26, 51, .9); }
+.lift .door {
+  position: absolute; top: 0; bottom: 0; width: 50.5%; transition: transform .28s cubic-bezier(.55, 0, .35, 1);
+  background:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, .38) 0 2px, transparent 2px 48px),
+    radial-gradient(circle at 10px 12px, #3d4a40 0 2px, transparent 3px) 0 0 / 48px 48px,
+    linear-gradient(90deg, #171e19, #242d26 45%, #1b221d);
+}
+.lift .door.l { left: 0; transform: translateX(-102%); }
+.lift .door.r { right: 0; transform: translateX(102%); }
+.lift .door::after { content: ''; position: absolute; top: 0; bottom: 0; width: 12px; opacity: .85; background: repeating-linear-gradient(45deg, var(--amber) 0 8px, #15120a 8px 16px); }
+.lift .door.l::after { right: 0; box-shadow: 1px 0 0 #050706; }
+.lift .door.r::after { left: 0; }
+.lift.shut .door { transform: none; }
+.lift.open .door { transition-duration: .32s; }
+.lift-panel {
+  position: absolute; left: 50%; top: 50%; z-index: 1; transform: translate(-50%, -50%); min-width: 220px; max-width: 80%;
+  padding: 14px 22px 12px; text-align: center; opacity: 0; transition: opacity .12s;
+  background: var(--panel-solid); border: 1px solid var(--line2); box-shadow: 0 0 0 4px #0a0f0b, 0 0 0 5px var(--line), 0 12px 40px rgba(0, 0, 0, .6);
+}
+.lift.shut .lift-panel { opacity: 1; transition-delay: .18s; }
+.lift-ind { display: inline-flex; align-items: center; gap: 10px; padding: 2px 16px; background: #050806; border: 1px solid var(--line); }
+.lift-arrow { font: 24px/1 var(--pix); color: var(--amber); }
+.lift.working .lift-arrow { animation: lift-blink .6s steps(2) infinite; }
+.lift-no { min-width: 1.2ch; font: 58px/1 var(--pix); color: var(--amber); text-shadow: 0 0 10px rgba(232, 169, 72, .5); }
+.lift-label { margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 15px var(--head); letter-spacing: .28em; text-transform: uppercase; color: var(--strong); }
+.lift-note { min-height: 1.4em; font-size: 11px; color: var(--muted); }
+.lift-dots { display: flex; justify-content: center; gap: 5px; height: 6px; margin-top: 6px; }
+.lift-dots i { width: 6px; height: 6px; background: var(--accent); opacity: .2; }
+.lift.working .lift-dots i { animation: lift-dot .9s infinite; }
+.lift.working .lift-dots i:nth-child(2) { animation-delay: .15s; }
+.lift.working .lift-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes lift-blink { 50% { opacity: .25; } }
+@keyframes lift-dot { 0%, 100% { opacity: .2; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lift .door { transition: none; } .lift.working .lift-arrow, .lift.working .lift-dots i { animation: none; opacity: 1; } }
+@media (max-width: 860px) { .building { width: 180px; } .floor-tag { display: none; } }
