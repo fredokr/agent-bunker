@@ -1,0 +1,45 @@
+# Typecheck, build and a server smoke test on every pull request and push to main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        node: ['22.18', '24']   # the oldest supported (package.json engines) and the current LTS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - name: Server smoke test
+        env:
+          PORT: '3030'
+          WATCH_DIR: 'off'
+        run: |
+          node src/server/index.ts > server.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://127.0.0.1:3030/api/health && break; sleep 0.5; done
+          curl -fsS http://127.0.0.1:3030/api/health | grep -q '"ok":true'
+          curl -fsS http://127.0.0.1:3030/ | grep -qi '<html'
+          kill %1
+      - if: failure()
+        run: cat server.log || true
