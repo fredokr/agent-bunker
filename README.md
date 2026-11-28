@@ -174,7 +174,8 @@ floor closes after 20 seconds.
 ## Themes
 
 **THEME** in the top bar gives the floor on screen the next theme, and makes it the theme of
-new floors. `?theme=paddock` picks one directly; otherwise the last choice is remembered. A
+new floors. `?theme=paddock` or `?theme=serverroom` picks one directly; otherwise the last
+choice is remembered. A
 theme's HUD changes (words, styles) are undone when you go to a floor of another theme.
 
 * **BUNKER** (default): the command bunker above.
@@ -188,12 +189,26 @@ theme's HUD changes (words, styles) are undone when you go to a floor of another
 
 ![The PADDOCK theme: the motorhome facade and the paddock, three garages with the team's car, the pit lane and the track with two cars going by; the roster is a timing tower and DEFCON shows race flags](docs/screenshots/bunker-paddock.png)
 
+* **SERVER ROOM**: the data hall of an invented hosting company, Ariadne (a cyan labyrinth
+  on indigo; no real company or logo). Operators rest in the BREAK ROOM and meet in the WAR
+  ROOM, read in the ARCHIVE by the tape library, work in the COLD AISLE between the racks,
+  deploy from the NOC and go to the HOT AISLE when something fails. Along the front runs the
+  BACKBONE, a glass-covered cable trench: packet trains rush through it and an inspection
+  robot rolls by now and then to scan it. When the status drops, the traffic slows and
+  loses packets, then turns red and stalls, and at OUTAGE the trench goes dark. The roster
+  becomes the ON CALL list, COMMS the PAGER, and DEFCON five status levels from NOMINAL to
+  OUTAGE. Isometric view only.
+
+![The SERVER ROOM theme: rows of racks in the cold aisle, the archive with its tape library, the break room and war room at the back, the NOC desks, and in front the glass-covered backbone trench with packet trains and the inspection robot scanning; the roster is an on-call list](docs/screenshots/bunker-serverroom.png)
+
 A theme is a `Theme` object ([`src/client/themes/theme.ts`](src/client/themes/theme.ts)):
 its own map, operator kits, objects, tiles, walls, operator sheets, background, particles and
 HUD wording. Whatever it leaves out falls back to the bunker's. Add it to `THEMES` in
 `src/client/themes/index.ts` with a dynamic `import()`: each theme is a separate chunk,
 downloaded only when it is picked. The paddock's HUD words come in language packs
 (`addPaddockWords()`, English built in, picked by the browser's language or `?lang=`).
+Both extra themes build their objects with the voxel kit in `src/client/iso/vox.ts`
+(boxes, cylinders, lines and decals, glowing paint, glass), which a new theme can use too.
 
 How the isometric art is made (`src/client/iso/`): `isokit.ts` rasterises boxes and
 cylinders pixel by pixel (2:1 projection, no canvas transforms) and maps flat textures
@@ -292,7 +307,7 @@ settings: `node scripts/test-hook.mjs [url]`. Debug a hook with `BUNKER_DEBUG=1`
 | **ALERT** / `A` | toggles DEFCON 1 / 5 |
 | **SIM** / `S` | simulator: spawn fake operators, force any state, AUTO-OPS random traffic. Simulated operators exist only in your browser. |
 | **EDIT** / `E` | map & pose editor (below) |
-| **THEME** | next theme (bunker, paddock) for the floor on screen, and for new floors |
+| **THEME** | next theme (bunker, paddock, server room) for the floor on screen, and for new floors |
 | **FLOORS** panel / `PgUp` `PgDn` | go to another floor; the button on a floor's row changes that floor's theme; **ONE ROOM** / **SPLIT** |
 
 ![DEFCON 1: red ambient light over the whole bunker, screens and holo-map turned red, beacons spinning](docs/screenshots/bunker-alert.png)
@@ -389,7 +404,8 @@ src/client/operators.ts operator movement & behaviour
 src/client/render.ts    y-sorted scene, particles, lighting, beacons, editor overlay
 src/client/hud.ts       roster, drawer, DEFCON, bubbles, simulator panel
 src/client/editor.ts    map & pose editor
-src/client/themes/*     Theme interface and registry; themes/paddock: the paddock theme
+src/client/iso/*        isometric renderer and art kits (isokit, vox, objects, operators)
+src/client/themes/*     Theme interface and registry; themes/paddock, themes/serverroom
 hooks/bunker-hook.mjs   optional Claude Code hook (remote mode)
 ```
 

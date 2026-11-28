@@ -28,6 +28,7 @@ export interface ThemeEntry {
 export const THEMES: ThemeEntry[] = [
   { id: BUNKER.id, label: BUNKER.label, load: async () => BUNKER },
   { id: 'paddock', label: 'PADDOCK', load: () => import('./paddock/index.ts').then((m) => m.PADDOCK) },
+  { id: 'serverroom', label: 'SERVER ROOM', load: () => import('./serverroom/index.ts').then((m) => m.SERVER_ROOM) },
 ];
 
 const KEY = 'bunker.theme';
