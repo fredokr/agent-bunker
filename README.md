@@ -141,6 +141,8 @@ project, a dot per operator in its state colour, and how many are waiting on you
 floor, or press `PgUp` / `PgDn`, to go there. Clicking an agent in the roster takes you to
 its floor. Every floor keeps running while you look at another one.
 
+![Floors: the FLOORS panel lists five projects as a stack, with a dot per operator; on screen, floor 4, where a lead briefs its crew at the holo-table](docs/screenshots/bunker-floors.png)
+
 Getting there takes the lift. Each map has one in its north wall (the end of the Terminal
 Bay in the bunker, the motorhome facade in the paddock): the camera glides to it, its doors
 open and close, the indicator counts the floors, and the next floor appears framed on its
@@ -152,6 +154,8 @@ the paddock.
 With several floors, operators arrive and leave through the lift too, and its doors open
 as they step up; with one floor they use the entrance.
 
+![The lift at the end of the Terminal Bay, doors open on its lit cab, an operator just stepped out](docs/screenshots/bunker-lift.png)
+
 **ONE ROOM** and **SPLIT** go by the lifts as well: the operators on screen walk into the
 lift, one project after the other, and the new room fills up wave by wave as each former
 floor's operators step out of its lift.
@@ -160,6 +164,8 @@ Each floor can have its own theme: the small button on its row cycles through th
 the choice is remembered per project in this browser. A bunker floor for one project, a
 paddock for another. The whole page follows the floor on screen, the HUD included (its
 look and wording), and switches while the lift hides the view.
+
+![A paddock floor in a bunker building: the webshop floor in the paddock theme, the HUD in race-broadcast style, the other floors still bunker in the FLOORS panel](docs/screenshots/bunker-floors-paddock.png)
 
 With one project there is one floor and nothing changes. **ONE ROOM** puts everyone back in
 a single room (`?floors=0` too). `?floor=<project>` opens on that project's floor. An empty
