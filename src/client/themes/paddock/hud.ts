@@ -54,7 +54,7 @@ const EN: PaddockWords = {
     '<p>Or press <kbd>S</kbd> to send out a simulated driver.</p>',
   boot: 'ON THE GRID…',
   cam: ['Zoom in (+)', 'Zoom out (−)', 'See the whole paddock (F)'],
-  keys: '<kbd>N</kbd> notify <kbd>L</kbd> ledger <kbd>E</kbd> editor <kbd>S</kbd> sim <kbd>A</kbd> red flag <kbd>Esc</kbd> close',
+  keys: '<kbd>PgUp</kbd><kbd>PgDn</kbd> floor <kbd>N</kbd> notify <kbd>L</kbd> ledger <kbd>E</kbd> editor <kbd>S</kbd> sim <kbd>A</kbd> red flag <kbd>Esc</kbd> close',
   titles: {
     'btn-notify': 'Desktop notification + a short tone when a driver needs you or finishes (N). Only this browser.',
     'btn-alert': 'Wave the red flag, or back to green (A)',

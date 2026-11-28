@@ -10,10 +10,13 @@ import type { PlacedObject, World } from './world.ts';
 
 interface Particle { x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; g: number }
 
+/** What is on screen: the current floor (floors.ts), plus selection, alarm level and editor state. */
 export interface Scene {
   world: World;
   assets: Assets;
   ops: Map<string, Operator>;
+  /** Theme of the floor on screen (its map edits are saved under it). */
+  themeId: string;
   selected?: string;
   hover?: string;
   defcon: number; // 5 calm … 1 maximum alarm (effective)
@@ -32,6 +35,8 @@ export class Renderer {
   particles: Particle[] = [];
   doorOpen = 0;
   emitAcc = 0;
+  private pals = [...OPERATORS];   // this view's operator kits, taken when its theme's art is built
+  private th = theme();
 
   constructor(world: World) {
     this.W = world.w * world.T;
@@ -75,11 +80,11 @@ export class Renderer {
     }
     // zone stencils
     for (const z of world.layout.zones) {
-      const s = theme().zoneName?.(z.name) ?? z.name;
+      const s = this.th.zoneName?.(z.name) ?? z.name;
       const w = textWidth(s);
       const x = z.x * T + Math.floor((z.w * T - w) / 2);
       const y = (z.y + z.h) * T - 9;
-      const zl = theme().zoneLabel;
+      const zl = this.th.zoneLabel;
       g.globalAlpha = zl?.alpha ?? 0.42;
       text(g, s, x, y, zl?.color ?? '#c8c0a0');
       g.globalAlpha = 1;
@@ -143,7 +148,7 @@ export class Renderer {
       const bed = beds.get(o.id);
       list.push({ y: ySort, draw: () => {
         drawObjectFrame(g, sheet, frame, mode, o.x, o.y, T);
-        if (bed) flatSleeper(g, OPERATORS[bed.op.info.variant % OPERATORS.length], o.x * T, o.y * T - d.top, Math.floor(t * 0.9 + hashXY(o.x, o.y) * 7) % 4);
+        if (bed) flatSleeper(g, this.pals[bed.op.info.variant % this.pals.length], o.x * T, o.y * T - d.top, Math.floor(t * 0.9 + hashXY(o.x, o.y) * 7) % 4);
       } });
       // emitters
       if (o.type === 'coffee' && Math.random() < dt * 1.5) this.emit(o.x * T + 8, o.y * T - 4, 1, 'steam');

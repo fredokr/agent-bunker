@@ -130,10 +130,37 @@ Both views draw the same world: one `room-layout.json`, one state engine, one HU
 one editor. Moving a desk in one view moves it in the other. `?view=flat` or
 `?view=iso` forces a view; otherwise the last choice is remembered.
 
+## Floors
+
+With several projects at once, one room gets crowded. The bunker becomes a building: one
+floor per project (the repo, else the project folder), each with its own map, operators and
+camera. Sub-agents work on their lead's floor.
+
+The **FLOORS** panel shows the building as a stack, top floor first: each floor's number,
+project, a dot per operator in its state colour, and how many are waiting on you. Click a
+floor, or press `PgUp` / `PgDn`, to go there. Clicking an agent in the roster takes you to
+its floor. Every floor keeps running while you look at another one.
+
+Getting there takes the lift: the doors close over the map, the indicator counts the floors
+up or down, and they open on the new floor. The doors stay shut while a floor is being
+built (the first visit, or a new theme), so they are also the loading screen. ONE ROOM and
+SPLIT ride it too. Each page theme styles its own doors: blast doors in the bunker, garage
+shutters in the paddock.
+
+Each floor can have its own theme: the small button on its row cycles through them, and
+the choice is remembered per project in this browser. A bunker floor for one project, a
+paddock for another.
+
+With one project there is one floor and nothing changes. **ONE ROOM** puts everyone back in
+a single room (`?floors=0` too). `?floor=<project>` opens on that project's floor. An empty
+floor closes after 20 seconds.
+
 ## Themes
 
-**THEME** in the top bar cycles through the themes. The page reloads, since all the art is
-generated at load. `?theme=paddock` picks one directly; otherwise the last choice is remembered.
+**THEME** in the top bar picks the page theme: the HUD's look and wording, and the theme of
+new floors. The page reloads, since the HUD is set up at load. `?theme=paddock` picks one
+directly; otherwise the last choice is remembered. A floor's own theme (above) switches
+without a reload.
 
 * **BUNKER** (default): the command bunker above.
 * **PADDOCK**: a Grand Prix paddock in daylight, home of an invented team, the Scuderia
@@ -250,7 +277,8 @@ settings: `node scripts/test-hook.mjs [url]`. Debug a hook with `BUNKER_DEBUG=1`
 | **ALERT** / `A` | toggles DEFCON 1 / 5 |
 | **SIM** / `S` | simulator: spawn fake operators, force any state, AUTO-OPS random traffic. Simulated operators exist only in your browser. |
 | **EDIT** / `E` | map & pose editor (below) |
-| **THEME** | next theme (bunker, paddock); the page reloads |
+| **THEME** | next page theme (bunker, paddock); the page reloads |
+| **FLOORS** panel / `PgUp` `PgDn` | go to another floor; the button on a floor's row changes that floor's theme; **ONE ROOM** / **SPLIT** |
 
 ![DEFCON 1: red ambient light over the whole bunker, screens and holo-map turned red, beacons spinning](docs/screenshots/bunker-alert.png)
 
@@ -340,6 +368,8 @@ src/shared/claude-map.mjs  Claude Code hook/transcript → events, tool → stat
 src/client/art/*        procedural pixel art: operators, objects, tiles, palette, 3×5 font
 src/client/assets.ts    manifest loader (procedural or PNG), sheet blitting
 src/client/world.ts     floor plan, walkability, A*, station booking
+src/client/floors.ts    the building: one floor per project, floor themes, FLOORS panel
+src/client/lift.ts      the lift between floors (doors, indicator, loading)
 src/client/operators.ts operator movement & behaviour
 src/client/render.ts    y-sorted scene, particles, lighting, beacons, editor overlay
 src/client/hud.ts       roster, drawer, DEFCON, bubbles, simulator panel

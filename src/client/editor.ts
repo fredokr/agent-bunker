@@ -2,7 +2,6 @@
 // any sprite animation, and export the layout JSON or the generated PNG sheets so you
 // can paint over them. Layout edits autosave to this browser (localStorage).
 
-import { theme } from './themes/theme.ts';
 import { STATES, type AgentState } from '../shared/protocol.ts';
 import { CELL_H, CELL_W, DIRS, POSES, POSE_LIST, type Dir, type Pose } from './art/operator.ts';
 import { canvas } from './art/pixel.ts';
@@ -11,16 +10,13 @@ import type { Operator } from './operators.ts';
 import type { Scene } from './render.ts';
 import type { Facing, Layout, Station, World } from './world.ts';
 
-/** Local layout edits: one set per theme (each theme has its own map). */
-export const layoutKey = () => (theme().id === 'bunker' ? 'bunker.layout.v1' : `bunker.layout.v1.${theme().id}`);
+/** Local layout edits: one set per theme (each theme has its own map, shared by its floors). */
+export const layoutKey = (themeId: string) => (themeId === 'bunker' ? 'bunker.layout.v1' : `bunker.layout.v1.${themeId}`);
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const FACINGS: Facing[] = ['up', 'down', 'left', 'right'];
 
 export class Editor {
   scene: Scene;
-  world: World;
-  assets: Assets;
-  ops: Map<string, Operator>;
   toWorld: (e: MouseEvent) => { x: number; y: number };
   drag?: { kind: 'station' | 'object'; id: string; gx: number; gy: number };
   preview = { variant: 0, pose: 'type' as Pose, dir: 'up' as Dir | 'right', object: 'holoTable', mode: 1 };
@@ -29,11 +25,8 @@ export class Editor {
   pv: HTMLCanvasElement;
   pg: CanvasRenderingContext2D;
 
-  constructor(scene: Scene, ops: Map<string, Operator>, toWorld: (e: MouseEvent) => { x: number; y: number }) {
+  constructor(scene: Scene, toWorld: (e: MouseEvent) => { x: number; y: number }) {
     this.scene = scene;
-    this.world = scene.world;
-    this.assets = scene.assets;
-    this.ops = ops;
     this.toWorld = toWorld;
     this.pv = $<HTMLCanvasElement>('pose-preview');
     this.pg = this.pv.getContext('2d')!;
@@ -41,6 +34,19 @@ export class Editor {
   }
 
   get on() { return this.scene.editor; }
+  // the floor on screen (the building panel can switch floors while the editor is open)
+  get world(): World { return this.scene.world; }
+  get assets(): Assets { return this.scene.assets; }
+  get ops(): Map<string, Operator> { return this.scene.ops; }
+
+  /** Another floor is on screen: its object and operator lists. */
+  retarget() {
+    this.drag = undefined;
+    if (!this.assets.objects[this.preview.object]) this.preview.object = Object.keys(this.assets.objects)[0];
+    this.preview.variant = Math.min(this.preview.variant, this.assets.operators.length - 1);
+    this.build();
+    this.select(undefined);
+  }
 
   private build() {
     const sel = (id: string, opts: string[], val: string) => {
@@ -78,7 +84,7 @@ export class Editor {
     $('ed-export').onclick = () => download('room-layout.json', new Blob([JSON.stringify(this.world.layout, null, 2) + '\n'], { type: 'application/json' }));
     $('ed-reset').onclick = () => {
       if (!confirm('Discard local layout edits and reload /assets/room-layout.json?')) return;
-      try { localStorage.removeItem(layoutKey()); } catch { /* storage blocked */ }
+      try { localStorage.removeItem(layoutKey(this.scene.themeId)); } catch { /* storage blocked */ }
       location.reload();
     };
     $('ed-png-op').onclick = () => toPng(this.assets.operators[this.preview.variant].img, `operator-${this.assets.operators[this.preview.variant].id}.png`);
@@ -198,7 +204,7 @@ export class Editor {
 
   changed() {
     this.onLayout();
-    try { localStorage.setItem(layoutKey(), JSON.stringify(this.world.layout)); } catch { /* storage blocked */ }
+    try { localStorage.setItem(layoutKey(this.scene.themeId), JSON.stringify(this.world.layout)); } catch { /* storage blocked */ }
     $('ed-saved').textContent = `saved locally ${new Date().toLocaleTimeString([], { hour12: false })}`;
     // operators whose station moved walk to the new spot
     for (const op of this.ops.values()) {
@@ -252,9 +258,9 @@ function toPng(img: CanvasImageSource, name: string) {
   c.toBlob((b) => b && download(name, b), 'image/png');
 }
 
-export function loadLocalLayout(): Layout | undefined {
+export function loadLocalLayout(themeId: string): Layout | undefined {
   try {
-    const s = localStorage.getItem(layoutKey());
+    const s = localStorage.getItem(layoutKey(themeId));
     if (!s) return;
     const l = JSON.parse(s) as Layout;
     return Array.isArray(l.tiles) && Array.isArray(l.stations) ? l : undefined;

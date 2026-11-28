@@ -459,8 +459,16 @@ const DEFS: Record<string, IsoObjDef> = {
   },
 };
 
-/** A theme's isometric builders (themes/index.ts): new types, or a new look for one of these. */
-export function addIsoObjects(defs: Record<string, IsoObjDef>): void { Object.assign(DEFS, defs); }
+const BASE_DEFS = { ...DEFS };
+
+/**
+ * The isometric builders in use: the bunker's plus a theme's (new types, or a new look for one of these).
+ * themes/index.ts calls it before a theme's art is generated: each floor of the building can have its own theme.
+ */
+export function useIsoObjects(defs: Record<string, IsoObjDef> = {}): void {
+  for (const k of Object.keys(DEFS)) delete DEFS[k];
+  Object.assign(DEFS, BASE_DEFS, defs);
+}
 
 // ─── bunk & sleepers ────────────────────────────────────────────────────────────
 // The lower bed has its pillow at the south end: the upper bed hides the north half of

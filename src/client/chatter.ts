@@ -3,8 +3,9 @@
 // wise. Nothing the agent wrote ever goes into them, so they add life without showing anything private.
 // Each operator speaks at random moments (every 6–24 s, sometimes a quick second line) for 5 s, not all at once,
 // and now and then right after it changes activity: long tasks get their share of lines too.
-// The flavour lines follow body[data-theme] (the bunker's when there is none). setChatterLines() swaps the whole
-// set (another language, for instance). ?chatter=0 mutes them.
+// The flavour lines follow the theme of the floor on screen (body[data-floor-theme]), else the page's
+// (body[data-theme]), else the bunker's. setChatterLines() swaps the whole set (another language, for instance).
+// ?chatter=0 mutes them.
 
 import type { AgentInfo } from '../shared/protocol.ts';
 
@@ -129,7 +130,8 @@ function category(a: AgentInfo): Cat {
 function lineFor(a: AgentInfo, now: number, last?: string): string {
   if (a.parentId && now - a.spawnedAt < 12000) return pick(L.arrival[a.name ?? ''] ?? L.arrivalAny, last);
   const cat = category(a);
-  const flavour = L.flavour[document.body.dataset.theme ?? 'bunker']?.[cat] ?? [];
+  const th = document.body.dataset.floorTheme ?? document.body.dataset.theme ?? 'bunker';   // the floor on screen, else the page
+  const flavour = L.flavour[th]?.[cat] ?? [];
   const pool = flavour.length && Math.random() < 0.6 ? flavour : L.common[cat];
   return pick(pool, last);
 }

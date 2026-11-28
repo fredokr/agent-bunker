@@ -33,6 +33,9 @@ interface Static {
 interface Tube { gx: number; gy: number; z: number }
 interface Particle { gx: number; gy: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; color: string; grav: number }
 
+/** A theme's generated isometric sheets: built once, shared by every floor of that theme. */
+export interface IsoArt { sheets: Record<string, IsoSheet>; walls: Record<string, WallSprite>; opSheets: Map<string, HTMLCanvasElement> }
+
 export class IsoRenderer {
   world: World;
   assets: Assets;
@@ -50,6 +53,7 @@ export class IsoRenderer {
   statics: Static[] = [];
   decals: Static[] = [];                    // floor markings, drawn right after the floor
   private th = theme();
+  private pals = [...OPERATORS];            // this view's operator kits, taken when its theme's art is built
   private live = new Set(this.th.liveObjects);
   private alarmed = new Set(this.th.alarmObjects);
   private emitFn: Emit = (gx, gy, z, n, kind) => this.emit(gx, gy, z, n, kind);
@@ -62,17 +66,27 @@ export class IsoRenderer {
   pxH = 1;
   bounds = { x0: 0, y0: 0, x1: 0, y1: 0 };
 
-  constructor(world: World, assets: Assets, flatFloor: HTMLCanvasElement) {
+  /** `art`: sheets already generated for this theme by another floor's renderer (see art()), shared as is. */
+  constructor(world: World, assets: Assets, flatFloor: HTMLCanvasElement, art?: IsoArt) {
     this.world = world;
     this.assets = assets;
-    this.sheets = buildIsoObjects(assets.procedural.objects);
-    this.walls = this.th.walls?.() ?? buildWalls();
-    for (const p of OPERATORS) this.opSheets.set(p.id, this.th.isoOperator?.(p) ?? buildIsoOperatorSheet(p));
+    if (art) {
+      this.sheets = art.sheets;
+      this.walls = art.walls;
+      this.opSheets = art.opSheets;
+    } else {
+      this.sheets = buildIsoObjects(assets.procedural.objects);
+      this.walls = this.th.walls?.() ?? buildWalls();
+      for (const p of this.pals) this.opSheets.set(p.id, this.th.isoOperator?.(p) ?? buildIsoOperatorSheet(p));
+    }
     this.bakeFloor(flatFloor);
     this.rebuild();
     const { w, h } = world;
     this.bounds = { x0: -h * 16, y0: -WALL_TALL - 20, x1: w * 16, y1: (w + h) * 8 + SKIRT };
   }
+
+  /** The generated sheets, for the next floor of the same theme (they depend on the theme, not on the map). */
+  art(): IsoArt { return { sheets: this.sheets, walls: this.walls, opSheets: this.opSheets }; }
 
   // ─── projection ───────────────────────────────────────────────────────────────
   proj(gx: number, gy: number, z = 0): [number, number] {
@@ -260,7 +274,7 @@ export class IsoRenderer {
       if (o?.type !== 'bunk') continue;
       const upper = op.sleepIn!.bunk === 'upper';
       const e = beds.get(o.id) ?? {};
-      e[upper ? 'upper' : 'lower'] = OPERATORS[op.info.variant % OPERATORS.length];
+      e[upper ? 'upper' : 'lower'] = this.pals[op.info.variant % this.pals.length];
       beds.set(o.id, e);
       sleepers.push({ op, o, upper });
     }
@@ -368,7 +382,7 @@ export class IsoRenderer {
     const [X0, Y0] = this.proj((op.sx + fx * shift) / 16, (op.sy + 2 + fy * shift) / 16 - 0.5, lift);
     const [SX, SY] = this.opPos(op);
     const X = Math.round(X0), Y = Math.round(Y0);
-    const pal = OPERATORS[op.info.variant % OPERATORS.length];
+    const pal = this.pals[op.info.variant % this.pals.length];
     const sheet = this.opSheets.get(pal.id)!;
     const a = IPOSES[pose];
     const frame = pose === 'walk' ? Math.floor(op.walkDist / WALK_PX_PER_FRAME) % a.frames : Math.floor((t + op.phase) * a.fps) % a.frames;
