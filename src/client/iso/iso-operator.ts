@@ -65,7 +65,7 @@ const LIFT = [0, 0, 0, 0, 0, 1, 2, 1];
 const at = <T>(list: T[], f: number): T => list[f % list.length];
 const SEAT_B = 5; // seated: the hips drop onto the chair
 
-function irig(pose: Pose, f: number): IRig {
+export function irig(pose: Pose, f: number): IRig {
   const r: IRig = {
     b: 0, hx: 0, hy: 0, lean: 0, blink: false, seated: false, led: f % 2 === 0, legs: 'stand',
     la: { f: 0, lift: 0 }, lb: { f: 0, lift: 0 }, armL: { k: 'swing', s: 0 }, armR: { k: 'swing', s: 0 },

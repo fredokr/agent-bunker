@@ -29,6 +29,7 @@ export const THEMES: ThemeEntry[] = [
   { id: BUNKER.id, label: BUNKER.label, load: async () => BUNKER },
   { id: 'paddock', label: 'PADDOCK', load: () => import('./paddock/index.ts').then((m) => m.PADDOCK) },
   { id: 'serverroom', label: 'SERVER ROOM', load: () => import('./serverroom/index.ts').then((m) => m.SERVER_ROOM) },
+  { id: 'christmas', label: 'CHRISTMAS', load: () => import('./christmas/index.ts').then((m) => m.CHRISTMAS) },
 ];
 
 const KEY = 'bunker.theme';

@@ -1,0 +1,73 @@
+/* Christmas theme: the HUD in pine green, red and gold, snow along the top bar and a string of lights under it. */
+
+body[data-theme="christmas"] {
+  --bg: #07110f;
+  --panel: rgba(13, 32, 26, 0.95);
+  --panel-solid: #0f261e;
+  --inset: #0a1a15;
+  --line: #23463a;
+  --line2: #3c6b56;
+  --text: #cfe6d6;
+  --strong: #fff6e2;
+  --muted: #93b8a2;
+  --dim: #5f8371;
+  --accent: #f2c14e;
+  --amber: #ffb454;
+  --red: #ff5f64;
+  background: radial-gradient(ellipse at 50% 40%, #12302a 0%, #060d10 75%);
+}
+body[data-theme="christmas"][data-defcon="2"], body[data-theme="christmas"][data-defcon="1"] { --line2: #8a2c34; --line: #4a1c22; }
+
+body[data-theme="christmas"] .bar {
+  position: relative; padding: 14px 14px 13px; border-bottom: 1px solid var(--line2);
+  background: linear-gradient(#8e1622, #5d0f1a);
+}
+/* snow lying along the top edge */
+body[data-theme="christmas"] .bar::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9px; pointer-events: none;
+  background:
+    radial-gradient(circle at 11px 0, #f2f7ff 8px, transparent 8.6px) 0 0 / 31px 9px,
+    radial-gradient(circle at 8px 0, #dfeaf9 6px, transparent 6.6px) 13px 0 / 23px 9px;
+}
+/* the string of lights */
+body[data-theme="christmas"] .bar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 8px; z-index: 3; pointer-events: none;
+  background:
+    radial-gradient(circle at 4px 4px, #ff5a5f 2.6px, rgba(255, 90, 95, .3) 3px, transparent 4px) 0 0 / 96px 8px,
+    radial-gradient(circle at 4px 4px, #ffd35c 2.6px, rgba(255, 211, 92, .3) 3px, transparent 4px) 24px 0 / 96px 8px,
+    radial-gradient(circle at 4px 4px, #63e08a 2.6px, rgba(99, 224, 138, .3) 3px, transparent 4px) 48px 0 / 96px 8px,
+    radial-gradient(circle at 4px 4px, #66b8ff 2.6px, rgba(102, 184, 255, .3) 3px, transparent 4px) 72px 0 / 96px 8px;
+  animation: xm-lights 1.6s steps(2) infinite;
+}
+@keyframes xm-lights { 50% { filter: brightness(.55); } }
+
+body[data-theme="christmas"] .bar :is(.brand small, .dlabel, .dlabel small, .count) { color: #f0c9c4; }
+body[data-theme="christmas"] .defcon { border-left-color: #a8404a; }
+
+/* the sonar becomes a bauble */
+body[data-theme="christmas"] .sonar {
+  overflow: visible; border: 0; background: radial-gradient(circle at 35% 30%, #fff3c4 0 8%, #f2c14e 30%, #a8741c 100%);
+  transform-origin: 50% -6px; animation: xm-swing 2.6s ease-in-out infinite alternate;
+}
+body[data-theme="christmas"] .sonar::after { inset: -5px 9px auto; height: 6px; border-radius: 2px 2px 0 0; background: #fff6e2; animation: none; }
+@keyframes xm-swing { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+
+/* DEFCON is Santa's list: the verdict for each level */
+body[data-theme="christmas"] .dlabel::after { font: 700 12px var(--head); letter-spacing: .12em; min-width: 6.5em; color: #9ff0b5; }
+body[data-theme="christmas"][data-defcon="5"] .dlabel::after { content: "VERY NICE"; }
+body[data-theme="christmas"][data-defcon="4"] .dlabel::after { content: "NICE"; }
+body[data-theme="christmas"][data-defcon="3"] .dlabel::after { content: "HMM…"; color: var(--amber); }
+body[data-theme="christmas"][data-defcon="2"] .dlabel::after { content: "NAUGHTY"; color: #ffd0d0; }
+body[data-theme="christmas"][data-defcon="1"] .dlabel::after { content: "COAL!"; color: #ffd0d0; }
+
+body[data-theme="christmas"] .roster { background: rgba(8, 24, 19, .92); }
+body[data-theme="christmas"] #roster-list li:hover { background: #15352a; }
+body[data-theme="christmas"] #roster-list li.sel { background: #17392d; }
+
+/* the lift's doors, candy stripes along the edge */
+body[data-theme="christmas"] .lift .door { background: linear-gradient(90deg, #6d1320, #8e1622 50%, #6d1320); }
+body[data-theme="christmas"] .lift .door::after { opacity: 1; background: repeating-linear-gradient(45deg, #c8242f 0 8px, #f2f7ff 8px 16px); }
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-theme="christmas"] .sonar, body[data-theme="christmas"] .bar::after { animation: none; }
+}

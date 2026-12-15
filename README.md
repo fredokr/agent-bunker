@@ -174,8 +174,8 @@ floor closes after 20 seconds.
 ## Themes
 
 **THEME** in the top bar gives the floor on screen the next theme, and makes it the theme of
-new floors. `?theme=paddock` or `?theme=serverroom` picks one directly; otherwise the last
-choice is remembered. A
+new floors. `?theme=paddock`, `?theme=serverroom` or `?theme=christmas` picks one directly; otherwise
+the last choice is remembered. A
 theme's HUD changes (words, styles) are undone when you go to a floor of another theme.
 
 * **BUNKER** (default): the command bunker above.
@@ -201,13 +201,22 @@ theme's HUD changes (words, styles) are undone when you go to a floor of another
 
 ![The SERVER ROOM theme: rows of racks in the cold aisle, the archive with its tape library, the break room and war room at the back, the NOC desks, and in front the glass-covered backbone trench with packet trains and the inspection robot scanning; the roster is an on-call list](docs/screenshots/bunker-serverroom.png)
 
+* **CHRISTMAS**: the bunker decorated for the season. Snow falls, string lights blink along
+  snow-capped walls, and a lit tree stands by the holo-table. Every 40 seconds Santa's sleigh
+  flies over and drops presents on parachutes. Operators wear Santa hats, elf hats or antlers,
+  the rooms become the TOY WORKSHOP, the SLEIGH BAY or the COAL CELLAR (errors), and DEFCON is
+  Santa's list, from VERY NICE to COAL. If your system asks for reduced motion, the sleigh stays
+  home and the snow hangs still. Isometric view only.
+
+![The CHRISTMAS theme: snow on the walls, string lights, a lit tree with presents, operators in Santa and elf hats, and Santa's sleigh flying over while presents float down on parachutes](docs/screenshots/bunker-christmas.png)
+
 A theme is a `Theme` object ([`src/client/themes/theme.ts`](src/client/themes/theme.ts)):
 its own map, operator kits, objects, tiles, walls, operator sheets, background, particles and
 HUD wording. Whatever it leaves out falls back to the bunker's. Add it to `THEMES` in
 `src/client/themes/index.ts` with a dynamic `import()`: each theme is a separate chunk,
 downloaded only when it is picked. The paddock's HUD words come in language packs
 (`addPaddockWords()`, English built in, picked by the browser's language or `?lang=`).
-Both extra themes build their objects with the voxel kit in `src/client/iso/vox.ts`
+The extra themes build their objects with the voxel kit in `src/client/iso/vox.ts`
 (boxes, cylinders, lines and decals, glowing paint, glass), which a new theme can use too.
 
 How the isometric art is made (`src/client/iso/`): `isokit.ts` rasterises boxes and
@@ -307,7 +316,7 @@ settings: `node scripts/test-hook.mjs [url]`. Debug a hook with `BUNKER_DEBUG=1`
 | **ALERT** / `A` | toggles DEFCON 1 / 5 |
 | **SIM** / `S` | simulator: spawn fake operators, force any state, AUTO-OPS random traffic. Simulated operators exist only in your browser. |
 | **EDIT** / `E` | map & pose editor (below) |
-| **THEME** | next theme (bunker, paddock, server room) for the floor on screen, and for new floors |
+| **THEME** | next theme (bunker, paddock, server room, christmas) for the floor on screen, and for new floors |
 | **FLOORS** panel / `PgUp` `PgDn` | go to another floor; the button on a floor's row changes that floor's theme; **ONE ROOM** / **SPLIT** |
 
 ![DEFCON 1: red ambient light over the whole bunker, screens and holo-map turned red, beacons spinning](docs/screenshots/bunker-alert.png)
@@ -405,7 +414,8 @@ src/client/render.ts    y-sorted scene, particles, lighting, beacons, editor ove
 src/client/hud.ts       roster, drawer, DEFCON, bubbles, simulator panel
 src/client/editor.ts    map & pose editor
 src/client/iso/*        isometric renderer and art kits (isokit, vox, objects, operators)
-src/client/themes/*     Theme interface and registry; themes/paddock, themes/serverroom
+src/client/themes/*     Theme interface and registry; themes/paddock, themes/serverroom,
+                        themes/christmas
 hooks/bunker-hook.mjs   optional Claude Code hook (remote mode)
 ```
 
